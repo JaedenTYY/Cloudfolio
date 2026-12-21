@@ -1,0 +1,65 @@
+package server
+
+import (
+	"io/fs"
+	"net/http"
+	"path"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/jaedentyy/cloudfolio/backend/internal/web"
+)
+
+func spaFallbackHandler(distFS fs.FS) gin.HandlerFunc {
+	hasAssets := web.HasBuiltAssets(distFS)
+	var fileServer http.Handler
+	if hasAssets {
+		fileServer = http.FileServer(http.FS(distFS))
+	}
+
+	return func(c *gin.Context) {
+		reqPath := c.Request.URL.Path
+
+		// Never serve SPA HTML for unknown API or health routes.
+		if reqPath == "/api" || strings.HasPrefix(reqPath, "/api/") || reqPath == "/healthz" {
+			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+			return
+		}
+
+		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
+			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+			return
+		}
+
+		if !hasAssets {
+			c.JSON(http.StatusNotFound, gin.H{
+				"error": "frontend assets are not embedded; run Vite dev server locally or build with `make build`",
+			})
+			return
+		}
+
+		cleaned := path.Clean("/" + reqPath)
+		relPath := strings.TrimPrefix(cleaned, "/")
+
+		if relPath != "" && relPath != "index.html" && fs.ValidPath(relPath) {
+			if info, err := fs.Stat(distFS, relPath); err == nil && !info.IsDir() {
+				if strings.HasPrefix(relPath, "assets/") {
+					c.Header("Cache-Control", "public, max-age=31536000, immutable")
+				}
+				c.Request.URL.Path = "/" + relPath
+				fileServer.ServeHTTP(c.Writer, c.Request)
+				return
+			}
+		}
+
+		indexHTML, err := fs.ReadFile(distFS, "index.html")
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load frontend entrypoint"})
+			return
+		}
+
+		c.Header("Cache-Control", "no-cache")
+		c.Data(http.StatusOK, "text/html; charset=utf-8", indexHTML)
+	}
+}

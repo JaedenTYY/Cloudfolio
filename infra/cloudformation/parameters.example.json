@@ -1,0 +1,30 @@
+[
+  {
+    "ParameterKey": "EnvironmentName",
+    "ParameterValue": "dev"
+  },
+  {
+    "ParameterKey": "InstanceType",
+    "ParameterValue": "t3.micro"
+  },
+  {
+    "ParameterKey": "AsgMinSize",
+    "ParameterValue": "2"
+  },
+  {
+    "ParameterKey": "AsgDesiredCapacity",
+    "ParameterValue": "2"
+  },
+  {
+    "ParameterKey": "AsgMaxSize",
+    "ParameterValue": "3"
+  },
+  {
+    "ParameterKey": "InstanceProfileName",
+    "ParameterValue": "LabInstanceProfile"
+  },
+  {
+    "ParameterKey": "HealthCheckPath",
+    "ParameterValue": "/healthz"
+  }
+]

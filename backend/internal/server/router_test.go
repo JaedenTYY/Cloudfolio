@@ -1,0 +1,115 @@
+package server
+
+import (
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/jaedentyy/cloudfolio/backend/internal/config"
+	"github.com/jaedentyy/cloudfolio/backend/internal/handler"
+	"github.com/jaedentyy/cloudfolio/backend/internal/repository"
+	"github.com/jaedentyy/cloudfolio/backend/internal/service"
+)
+
+func newTestRouter(t *testing.T, frontendFS fstest.MapFS) http.Handler {
+	t.Helper()
+
+	repo := repository.NewSystemHealthRepository()
+	svc := service.NewHealthService(repo, "test")
+	healthHandler := handler.NewHealthHandler(svc)
+
+	router, err := NewRouter(Dependencies{
+		Config: config.Config{
+			AppEnv: "test",
+			Port:   "8080",
+		},
+		Logger:        slog.New(slog.NewTextHandler(io.Discard, nil)),
+		HealthHandler: healthHandler,
+		FrontendFS:    frontendFS,
+	})
+	if err != nil {
+		t.Fatalf("NewRouter() unexpected error: %v", err)
+	}
+
+	return router
+}
+
+func TestRouterHealthz(t *testing.T) {
+	router := newTestRouter(t, nil)
+
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /healthz status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("X-Content-Type-Options = %q, want %q", got, "nosniff")
+	}
+
+	var payload service.HealthStatus
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("failed to parse healthz JSON: %v", err)
+	}
+	if payload.Status != "ok" || payload.Service != "cloudfolio" {
+		t.Errorf("unexpected health payload: %+v", payload)
+	}
+}
+
+func TestRouterServesEmbeddedSPAAndAssets(t *testing.T) {
+	frontendFS := fstest.MapFS{
+		"index.html":          {Data: []byte("<!doctype html><html><body>CloudFolio</body></html>")},
+		"assets/app-12345.js": {Data: []byte("console.log('cloudfolio');")},
+	}
+	router := newTestRouter(t, frontendFS)
+
+	// Root route serves index.html
+	rootReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	rootRec := httptest.NewRecorder()
+	router.ServeHTTP(rootRec, rootReq)
+	if rootRec.Code != http.StatusOK {
+		t.Fatalf("GET / status = %d, want %d", rootRec.Code, http.StatusOK)
+	}
+	if !strings.Contains(rootRec.Body.String(), "CloudFolio") {
+		t.Errorf("GET / body = %q, expected CloudFolio HTML", rootRec.Body.String())
+	}
+
+	// Client-side SPA route falls back to index.html
+	spaReq := httptest.NewRequest(http.MethodGet, "/u/student-demo", nil)
+	spaRec := httptest.NewRecorder()
+	router.ServeHTTP(spaRec, spaReq)
+	if spaRec.Code != http.StatusOK {
+		t.Fatalf("GET /u/student-demo status = %d, want %d", spaRec.Code, http.StatusOK)
+	}
+	if !strings.Contains(spaRec.Body.String(), "CloudFolio") {
+		t.Errorf("SPA route body = %q, expected index.html fallback", spaRec.Body.String())
+	}
+
+	// Static asset served directly with immutable cache header
+	assetReq := httptest.NewRequest(http.MethodGet, "/assets/app-12345.js", nil)
+	assetRec := httptest.NewRecorder()
+	router.ServeHTTP(assetRec, assetReq)
+	if assetRec.Code != http.StatusOK {
+		t.Fatalf("GET /assets/app-12345.js status = %d, want %d", assetRec.Code, http.StatusOK)
+	}
+	if got := assetRec.Header().Get("Cache-Control"); !strings.Contains(got, "immutable") {
+		t.Errorf("asset Cache-Control = %q, expected immutable", got)
+	}
+
+	// Unknown /api/* route returns 404 JSON rather than index.html
+	apiReq := httptest.NewRequest(http.MethodGet, "/api/v1/does-not-exist", nil)
+	apiRec := httptest.NewRecorder()
+	router.ServeHTTP(apiRec, apiReq)
+	if apiRec.Code != http.StatusNotFound {
+		t.Fatalf("GET /api/v1/does-not-exist status = %d, want %d", apiRec.Code, http.StatusNotFound)
+	}
+	if !strings.Contains(apiRec.Header().Get("Content-Type"), "application/json") {
+		t.Errorf("API 404 Content-Type = %q, want application/json", apiRec.Header().Get("Content-Type"))
+	}
+}
