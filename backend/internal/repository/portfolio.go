@@ -123,7 +123,7 @@ func (s *Storage) writeDraft(ctx context.Context, user string, d portfolio.Draft
 		failures = append(failures, portfolio.ErrConflict)
 	}
 	for _, id := range ids {
-		ops = append(ops, write{ConditionCheck: &types.ConditionCheck{TableName: &s.table, Key: ownerKey(user, "IMAGE#"+id), ConditionExpression: aws.String("attribute_exists(PK)")}})
+		ops = append(ops, write{ConditionCheck: &types.ConditionCheck{TableName: &s.table, Key: ownerKey(user, "IMAGE#"+id), ConditionExpression: aws.String("attribute_exists(PK) AND attribute_not_exists(removing)")}})
 		failures = append(failures, portfolio.ErrInvalid)
 	}
 	return s.transact(ctx, ops, failures)

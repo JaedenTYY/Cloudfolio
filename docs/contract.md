@@ -2,7 +2,7 @@
 
 **Draft for [issue #1](https://github.com/JaedenTYY/Cloudfolio/issues/1) · 29 December 2026 · Jaeden and Wai**
 
-Health and the six portfolio routes are implemented. Account and image routes await integration. Each account owns one portfolio. React calls relative paths through typed functions in `frontend/src/lib/`. Go derives the owner from the session. Reject client-supplied ownership fields.
+Health and the six portfolio routes are implemented. Account and image routes are implemented. Use 8–256 UTF-8 bytes for passwords. Each account owns one portfolio. React calls relative paths through typed functions in `frontend/src/lib/`. Go derives the owner from the session. Reject client-supplied ownership fields.
 
 ## HTTP conventions
 

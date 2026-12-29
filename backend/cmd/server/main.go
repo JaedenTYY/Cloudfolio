@@ -58,6 +58,8 @@ func main() {
 	healthHandler := handler.NewHealthHandler(healthSvc)
 
 	router, err := server.NewRouter(server.Dependencies{
+		Accounts:      handler.Accounts{Service: service.Accounts{Store: storage}},
+		Images:        handler.Images{Service: service.Images{Store: storage}},
 		Config:        cfg,
 		Logger:        logger,
 		HealthHandler: healthHandler,

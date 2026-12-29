@@ -135,7 +135,7 @@ flowchart LR
 
 ## Core Request Flows (Stateless & Private S3)
 
-See the proposed [API and storage contract](docs/contract.md) and [engineering log](docs/engineering-log.md). Health and portfolio routes are implemented. Account and image endpoints are separate work.
+See the proposed [API and storage contract](docs/contract.md) and [engineering log](docs/engineering-log.md). Health and portfolio routes are implemented. Account and image endpoints share the same origin.
 
 ```mermaid
 sequenceDiagram
@@ -313,7 +313,7 @@ curl -i -X PUT http://127.0.0.1:18080/api/v1/portfolio \
   -d '{"revision":0,"portfolio":{"profile":{"displayName":"Ada","headline":"","imageId":null},"bio":"","skills":[],"experience":[],"education":[],"projects":[],"links":[]}}'
 ```
 
-Use the returned draftId and revision for updates. Local writes require the sample header. Fake login requires development mode, insecure local cookies and a loopback DynamoDB endpoint. It cannot remove S3 objects. Without session middleware or explicit fake login, owner routes return 401. Public reads need no login.
+Use the returned draftId and revision for updates. Local writes require the sample header. Fake login requires development mode, insecure local cookies and a loopback DynamoDB endpoint. It cannot remove S3 objects. Use normal registration and login with FAKE_LOGIN=false. Owner routes require a valid session. Public reads need no login.
 
 ### 3. Run Local Development Servers
 
