@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"log/slog"
 	"net/http"
 	"os"
@@ -20,6 +21,8 @@ import (
 )
 
 func main() {
+	initLocal := flag.Bool("init-local-db", false, "create or verify the DynamoDB Local table and exit")
+	flag.Parse()
 	cfg, err := config.Load()
 	if err != nil {
 		slog.Error("failed to load configuration", slog.Any("error", err))
@@ -28,6 +31,21 @@ func main() {
 
 	logger := newLogger(cfg)
 	slog.SetDefault(logger)
+
+	ctx, cancelInit := context.WithTimeout(context.Background(), 10*time.Second)
+	storage, err := repository.NewStorage(ctx, cfg)
+	if err == nil && *initLocal {
+		err = storage.InitLocalTable(ctx)
+	}
+	cancelInit()
+	if err != nil {
+		logger.Error("storage initialization failed", slog.Any("error", err))
+		os.Exit(1)
+	}
+	if *initLocal {
+		logger.Info("local table ready", "table", cfg.DynamoDBTableName)
+		return
+	}
 
 	distFS, err := web.DistFS()
 	if err != nil {

@@ -48,3 +48,27 @@ func TestLoadInvalidPort(t *testing.T) {
 		t.Fatal("Load() expected error for out-of-range PORT, got nil")
 	}
 }
+
+func TestStorageSettings(t *testing.T) {
+	t.Setenv("AWS_REGION", "us-east-1")
+	t.Setenv("APP_ENV", "development")
+	for _, endpoint := range []string{"http://example.org:8000", "http://localhost:0", "http://127.0.0.1:65536", "http://user@localhost:8000", "http://localhost:8000/path"} {
+		t.Setenv("DYNAMODB_ENDPOINT", endpoint)
+		if _, err := Load(); err == nil {
+			t.Errorf("accepted %s", endpoint)
+		}
+	}
+	t.Setenv("DYNAMODB_ENDPOINT", "http://127.0.0.1:18000")
+	if _, err := Load(); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("APP_ENV", "production")
+	if _, err := Load(); err == nil {
+		t.Error("accepted production override")
+	}
+	t.Setenv("DYNAMODB_ENDPOINT", "")
+	t.Setenv("AWS_REGION", "eu-west-1")
+	if _, err := Load(); err == nil {
+		t.Error("accepted wrong region")
+	}
+}

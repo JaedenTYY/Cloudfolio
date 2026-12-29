@@ -21,3 +21,7 @@
 Codex drafted proposed limits and traced concurrent saves, slug conflicts, private image access and partial deletion. Revisions can restart when a portfolio is recreated. Pairing draftId with revision prevents an old tab from overwriting or deleting a replacement. A durable deletion marker lets another server resume interrupted cleanup.
 
 Verified five JSON blocks and 15 distinct method/path pairs. Lint, tests and build passed for the scaffold. Team review and endpoint tests remain pending.
+
+## 2026-12-29 · #2 · AWS client bootstrap
+
+Codex added SDK v2 clients and a Go setup command so local development needs Docker without the AWS CLI. The loopback override affects DynamoDB only. The first attempt on occupied port 8000 returned 405. On port 18000 the emulator accepted repeated table initialization and schema checks. After stopping it, the built binary returned 200 for /healthz and the embedded SPA on 18080 (8080 was occupied). Lint, race tests, frontend tests and build passed. No live AWS operations. Second laptop verification remains open.
