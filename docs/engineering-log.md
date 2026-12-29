@@ -39,3 +39,7 @@ Codex implemented Argon2id login, opaque sessions, CSRF, expiry and logout acros
 ## 2026-12-29 · #3, #6, #7 and #11 · Browser workflow
 
 Codex added React authentication, an editor and a shared preview/public renderer. A local Chromium test on port 18086 used Go with DynamoDB Local. It registered a synthetic user, saved and reloaded a draft, published it, checked a signed-out 375 px viewport, unpublished and signed out everywhere. [Login](evidence/local/login.png) · [Editor](evidence/local/editor.png) · [Public mobile view](evidence/local/guest.png). These are local captures. React tests used a simulated image response. Production S3, HTTPS and load balancing remain unverified.
+
+## 2026-12-29 · #9, #10, #14 and #15 · Infrastructure preparation
+
+Codex adapted the supplied templates and release scripts to the repository. Deployment uses the actual Go environment names and embedded asset path. Versioned releases include a checksum. cfn-lint passed for all three templates in us-east-1, bash syntax checks passed and a local build produced a checksum-verified static Linux amd64 binary. No deployment, CloudWatch delivery, TLS, alarm or rollover result is claimed.

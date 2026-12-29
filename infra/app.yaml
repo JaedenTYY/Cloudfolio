@@ -1,0 +1,235 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Portfolio builder - app stack (load balancer, servers, scaling, alarms). Delete after every session.
+
+Parameters:
+  CertificateArn:
+    Type: String
+    Description: ARN of the issued ACM certificate
+    AllowedPattern: 'arn:aws:acm:us-east-1:[0-9]{12}:certificate/[0-9a-f-]+'
+  AppVersion:
+    Type: String
+    Default: hello
+    AllowedPattern: '[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}'
+    Description: "hello = test page. Otherwise a release name such as v1"
+  RequestsPerTarget:
+    Type: Number
+    Default: 300
+    MinValue: 1
+    Description: Requests per server per minute that Auto Scaling aims for
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Conditions:
+  UseHello: !Equals [!Ref AppVersion, hello]
+
+Rules:
+  LabRegion:
+    Assertions:
+      - Assert: !Equals [!Ref 'AWS::Region', us-east-1]
+        AssertDescription: The Learner Lab deployment must use us-east-1.
+
+Resources:
+  # ---------- Load balancer ----------
+  Alb:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: portfolio-alb
+      Type: application
+      Scheme: internet-facing
+      SecurityGroups: [!ImportValue portfolio-AlbSg]
+      Subnets: [!ImportValue portfolio-SubnetA, !ImportValue portfolio-SubnetB]
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: portfolio-tg
+      VpcId: !ImportValue portfolio-VpcId
+      TargetType: instance
+      Protocol: HTTP
+      Port: 8080
+      HealthCheckPath: /healthz
+      HealthCheckIntervalSeconds: 30
+      HealthCheckTimeoutSeconds: 5
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 2
+      TargetGroupAttributes:
+        - { Key: deregistration_delay.timeout_seconds, Value: "30" }
+
+  HttpsListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref Alb
+      Port: 443
+      Protocol: HTTPS
+      SslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+      Certificates: [{ CertificateArn: !Ref CertificateArn }]
+      DefaultActions: [{ Type: forward, TargetGroupArn: !Ref TargetGroup }]
+
+  HttpListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref Alb
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: redirect
+          RedirectConfig: { Protocol: HTTPS, Port: "443", StatusCode: HTTP_301 }
+
+  # ---------- Servers ----------
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: portfolio-lt
+      LaunchTemplateData:
+        ImageId: !Ref AmiId
+        InstanceType: t3.micro
+        IamInstanceProfile: { Name: LabInstanceProfile }
+        CreditSpecification: { CpuCredits: standard }
+        MetadataOptions: { HttpTokens: required }
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            AssociatePublicIpAddress: true
+            Groups: [!ImportValue portfolio-AppSg]
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs: { VolumeSize: 8, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - { Key: Name, Value: portfolio-app }
+              - { Key: Version, Value: !Ref AppVersion }
+        UserData:
+          Fn::Base64: !If
+            - UseHello
+            - |
+              #!/bin/bash
+              mkdir -p /opt/hello && cd /opt/hello
+              TOKEN=$(curl --max-time 5 -fsS -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+              ID=$(curl --max-time 5 -fsS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
+              AZ=$(curl --max-time 5 -fsS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/availability-zone)
+              echo "<h1>Hello from $ID in $AZ</h1>" > index.html
+              echo ok > healthz
+              systemd-run --unit=hello --working-directory=/opt/hello python3 -m http.server 8080
+            - !Sub |
+              #!/bin/bash -xe
+              aws s3 cp "s3://portfolio-media-${AWS::AccountId}/releases/${AppVersion}/startup.sh" /root/startup.sh --region ${AWS::Region}
+              bash /root/startup.sh "portfolio-media-${AWS::AccountId}" "${AppVersion}"
+
+  Asg:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: [HttpsListener, HttpListener]
+    UpdatePolicy:
+      AutoScalingRollingUpdate:
+        MinInstancesInService: 2
+        MaxBatchSize: 1
+        PauseTime: PT3M
+        SuspendProcesses: [HealthCheck, ReplaceUnhealthy, AZRebalance, AlarmNotification, ScheduledActions]
+    Properties:
+      AutoScalingGroupName: portfolio-asg
+      MinSize: "2"
+      DesiredCapacity: "2"
+      MaxSize: "3"
+      VPCZoneIdentifier: [!ImportValue portfolio-SubnetA, !ImportValue portfolio-SubnetB]
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      TargetGroupARNs: [!Ref TargetGroup]
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 180
+      DefaultInstanceWarmup: 180
+      MetricsCollection: [{ Granularity: 1Minute }]
+
+  ScalingPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref Asg
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        TargetValue: !Ref RequestsPerTarget
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ALBRequestCountPerTarget
+          ResourceLabel: !Sub ${Alb.LoadBalancerFullName}/${TargetGroup.TargetGroupFullName}
+
+  # ---------- Alarms ----------
+  CpuAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: portfolio-high-cpu
+      Namespace: AWS/EC2
+      MetricName: CPUUtilization
+      Dimensions: [{ Name: AutoScalingGroupName, Value: !Ref Asg }]
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 70
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions: [!ImportValue portfolio-AlertTopic]
+
+  HealthyHostAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: portfolio-server-down
+      Namespace: AWS/ApplicationELB
+      MetricName: HealthyHostCount
+      Dimensions:
+        - { Name: LoadBalancer, Value: !GetAtt Alb.LoadBalancerFullName }
+        - { Name: TargetGroup, Value: !GetAtt TargetGroup.TargetGroupFullName }
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 2
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!ImportValue portfolio-AlertTopic]
+      OKActions: [!ImportValue portfolio-AlertTopic]
+
+  ErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: portfolio-5xx-errors
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions: [{ Name: LoadBalancer, Value: !GetAtt Alb.LoadBalancerFullName }]
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue portfolio-AlertTopic]
+
+  SlowAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: portfolio-slow-responses
+      Namespace: AWS/ApplicationELB
+      MetricName: TargetResponseTime
+      Dimensions: [{ Name: LoadBalancer, Value: !GetAtt Alb.LoadBalancerFullName }]
+      ExtendedStatistic: p95
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 1
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue portfolio-AlertTopic]
+
+  # ---------- Dashboard (one page for screenshots) ----------
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: portfolio
+      DashboardBody: !Sub |
+        {"widgets":[
+          {"type":"metric","x":0,"y":0,"width":12,"height":6,"properties":{"title":"Requests per server","region":"${AWS::Region}","stat":"Sum","period":60,"metrics":[["AWS/ApplicationELB","RequestCountPerTarget","TargetGroup","${TargetGroup.TargetGroupFullName}"]]}},
+          {"type":"metric","x":12,"y":0,"width":12,"height":6,"properties":{"title":"Servers running","region":"${AWS::Region}","stat":"Average","period":60,"metrics":[["AWS/AutoScaling","GroupDesiredCapacity","AutoScalingGroupName","${Asg}"],[".","GroupInServiceInstances",".","."]]}},
+          {"type":"metric","x":0,"y":6,"width":12,"height":6,"properties":{"title":"Healthy and unhealthy servers","region":"${AWS::Region}","stat":"Average","period":60,"metrics":[["AWS/ApplicationELB","HealthyHostCount","TargetGroup","${TargetGroup.TargetGroupFullName}","LoadBalancer","${Alb.LoadBalancerFullName}"],[".","UnHealthyHostCount",".",".",".","."]]}},
+          {"type":"metric","x":12,"y":6,"width":12,"height":6,"properties":{"title":"Response time p95 (seconds)","region":"${AWS::Region}","stat":"p95","period":60,"metrics":[["AWS/ApplicationELB","TargetResponseTime","LoadBalancer","${Alb.LoadBalancerFullName}"]]}},
+          {"type":"metric","x":0,"y":12,"width":12,"height":6,"properties":{"title":"CPU","region":"${AWS::Region}","stat":"Average","period":300,"metrics":[["AWS/EC2","CPUUtilization","AutoScalingGroupName","${Asg}"]]}},
+          {"type":"metric","x":12,"y":12,"width":12,"height":6,"properties":{"title":"5XX errors","region":"${AWS::Region}","stat":"Sum","period":60,"metrics":[["AWS/ApplicationELB","HTTPCode_Target_5XX_Count","LoadBalancer","${Alb.LoadBalancerFullName}"]]}}
+        ]}
+
+Outputs:
+  LoadBalancerDns:
+    Description: Point the Cloudflare CNAME here
+    Value: !GetAtt Alb.DNSName
