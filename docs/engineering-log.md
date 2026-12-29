@@ -49,3 +49,7 @@ Codex adapted the supplied templates and release scripts to the repository. Depl
 Codex exercised the Go binary with DynamoDB Local and a loopback Moto S3 emulator. A Chromium session uploaded and replaced an image, reloaded the saved draft and displayed the published image in a separate mobile context. Two local processes shared sessions. Private access, removal and snapshot checks passed. The regression suite now covers rejected oversized files, replacement preview, cross-account denial and missing CSRF. Lint, race tests with the local table, seven React tests and the production build passed.
 
 The [group report](group-report.md), [lab record](lab-evidence.md), [Jaeden notes](jaeden-report.md) and [Wai notes](wai-report.md) separate observed local behavior from required deployment evidence. The local presentation uses the project's browser captures. Actual cost, live AWS results, personal reflection and submission remain outstanding.
+
+## 2026-12-30 · #2, #10, #14, #18 and #19 · Jaeden’s local verification
+
+Codex built revision 89959ab, verified native port 8080 over IPv6 and measured three Linux restart trials. Moto exercised DynamoDB backup and isolated restore plus retrieval of an older S3 object version. See the [results](lab-evidence.md) and [individual draft](jaeden-report.md). Personal reflection and real AWS timings require separate evidence. No live infrastructure changed.
