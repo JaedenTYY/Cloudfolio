@@ -1,97 +1,102 @@
 import { useEffect, useState } from "react";
-import { fetchHealth, type HealthResponse } from "./lib/health.ts";
+import {
+  ApiError,
+  request,
+  message,
+  type Session,
+  type Content,
+} from "./lib/api";
+import { Brand, Landscape, Book } from "./Book";
+import Editor from "./Editor";
+import Health from "./Health";
 
-type ConnectionState =
-  | { status: "loading" }
-  | { status: "healthy"; data: HealthResponse }
-  | { status: "error"; message: string };
-
+import { Login } from "./Login";
 export default function App() {
-  const [health, setHealth] = useState<ConnectionState>({ status: "loading" });
-
+  const slug = location.pathname.match(/^\/p\/([^/]+)\/?$/)?.[1];
+  const [user, setUser] = useState<Session | null>();
+  const [page, setPage] = useState<Content>();
+  const [error, setError] = useState("");
+  const health = location.pathname === "/status";
   useEffect(() => {
-    const controller = new AbortController();
-
-    fetchHealth(controller.signal)
-      .then((data) => {
-        setHealth({ status: "healthy", data });
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) {
-          return;
+    if (health) return;
+    let active = true;
+    const read = async () => {
+      try {
+        if (slug) {
+          const p = await request<Content>(
+            "public/" + encodeURIComponent(slug),
+          );
+          if (active) setPage(p);
+        } else {
+          const s = await request<Session>("me");
+          if (active) setUser(s);
         }
-        const message =
-          err instanceof Error ? err.message : "Unable to reach backend";
-        setHealth({ status: "error", message });
-      });
-
-    return () => {
-      controller.abort();
+      } catch (err) {
+        if (!active) return;
+        if (!slug && err instanceof ApiError && err.code === "unauthenticated")
+          setUser(null);
+        else
+          setError(
+            err instanceof ApiError && err.code === "not_found"
+              ? "Portfolio unavailable"
+              : message(err),
+          );
+      }
     };
-  }, []);
-
-  return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-      <section className="w-full max-w-xl rounded-2xl border border-slate-800 bg-slate-900/80 p-8 shadow-xl">
-        <div className="flex items-center justify-between gap-4">
-          <span className="inline-flex items-center rounded-full bg-sky-500/10 px-3 py-1 text-xs font-medium text-sky-300 ring-1 ring-inset ring-sky-500/30">
-            CSC3074 Cloud Computing
-          </span>
-          <span className="text-xs text-slate-400">Sunway University</span>
-        </div>
-
-        <h1 className="mt-5 text-3xl font-semibold tracking-tight text-white">
-          CloudFolio
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-slate-300">
-          Cloud-based portfolio website builder for creating, previewing,
-          publishing, and sharing personal portfolio websites.
+    void read();
+    return () => {
+      active = false;
+    };
+  }, [slug, health]);
+  if (health) return <Health />;
+  if (error)
+    return (
+      <main className="m-auto max-w-md p-10">
+        <Brand />
+        <p role="alert" className="my-8">
+          {error}
         </p>
-
-        <div
-          className="mt-6 rounded-xl border border-slate-800 bg-slate-950/70 p-4"
-          aria-live="polite"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-              Backend Health (/healthz)
-            </span>
-            {health.status === "loading" && (
-              <span className="text-xs font-medium text-amber-300">
-                Checking...
-              </span>
-            )}
-            {health.status === "healthy" && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400">
-                <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                {health.data.status}
-              </span>
-            )}
-            {health.status === "error" && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-400">
-                <span className="h-2 w-2 rounded-full bg-rose-400" />
-                unreachable
-              </span>
-            )}
-          </div>
-
-          {health.status === "healthy" && (
-            <dl className="mt-3 grid grid-cols-2 gap-2 text-xs text-slate-300">
-              <div>
-                <dt className="text-slate-500">Service</dt>
-                <dd className="font-mono">{health.data.service}</dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Environment</dt>
-                <dd className="font-mono">{health.data.environment}</dd>
-              </div>
-            </dl>
-          )}
-
-          {health.status === "error" && (
-            <p className="mt-2 text-xs text-rose-300">{health.message}</p>
-          )}
+        <button className="secondary" onClick={() => location.reload()}>
+          Try again
+        </button>
+      </main>
+    );
+  if (slug && page)
+    return (
+      <main className="mx-auto max-w-4xl">
+        <Book p={page} slug={slug} />
+        <footer className="py-8 text-center">
+          <Brand />
+        </footer>
+      </main>
+    );
+  if (user === undefined)
+    return (
+      <main className="grid min-h-screen place-items-center" role="status">
+        Opening CloudFolio…
+      </main>
+    );
+  if (user) return <Editor session={user} onSession={setUser} />;
+  return (
+    <main className="grid min-h-screen md:grid-cols-2">
+      <section className="relative flex flex-col overflow-hidden bg-[#cddfcc] px-[10%] pt-8 md:pt-12">
+        <Brand />
+        <div className="z-10 mt-9 md:mt-[15%]">
+          <h2 className="font-serif text-[clamp(2.6rem,5.4vw,6rem)] leading-[.99] tracking-[-.05em]">
+            Your work,
+            <br />
+            <em>in one place.</em>
+          </h2>
+          <p className="mt-6 max-w-sm text-lg">
+            Build a portfolio you can share with a single link.
+          </p>
         </div>
+        <div className="-mx-[13%] mt-auto h-[135px] md:h-[40vh]">
+          <Landscape />
+        </div>
+      </section>
+      <section className="grid place-items-center bg-[#fffdf7] px-7 py-12">
+        <Login onLogin={setUser} />
       </section>
     </main>
   );

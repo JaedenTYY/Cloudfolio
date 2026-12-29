@@ -35,3 +35,7 @@ Verified make lint, make test with race detection and DynamoDB Local, and make b
 ## 2026-12-29 · #4 and #8 · Identity and private media
 
 Codex implemented Argon2id login, opaque sessions, CSRF, expiry and logout across devices, plus validated uploads and snapshot-scoped image access. Production forces secure cookies. DynamoDB Local and an HTTP S3 stand-in passed the registration, duplicate, session, upload, reference protection, public image and logout checks. Lint, race tests and build passed. Direct bucket denial still needs evidence in the lab.
+
+## 2026-12-29 · #3, #6, #7 and #11 · Browser workflow
+
+Codex added React authentication, an editor and a shared preview/public renderer. A local Chromium test on port 18086 used Go with DynamoDB Local. It registered a synthetic user, saved and reloaded a draft, published it, checked a signed-out 375 px viewport, unpublished and signed out everywhere. [Login](evidence/local/login.png) · [Editor](evidence/local/editor.png) · [Public mobile view](evidence/local/guest.png). These are local captures. React tests used a simulated image response. Production S3, HTTPS and load balancing remain unverified.
