@@ -1,1 +1,53 @@
 @import "tailwindcss";
+@layer base {
+  body {
+    font-family: "Avenir Next", "Segoe UI", sans-serif;
+    color: #172f29;
+    background: #f5f5ef;
+  }
+  button,
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  a,
+  button {
+    transition:
+      background-color 0.15s,
+      color 0.15s;
+  }
+  :focus-visible {
+    outline: 3px solid #36987b;
+    outline-offset: 3px;
+  }
+  input:not([type="file"]),
+  textarea {
+    @apply block w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-base font-normal text-stone-900;
+  }
+  label {
+    @apply grid gap-1.5 text-sm font-semibold;
+  }
+  summary {
+    @apply py-4 font-semibold;
+  }
+  details[open] summary {
+    @apply text-emerald-800;
+  }
+}
+@layer components {
+  .primary {
+    @apply rounded-lg bg-[#164c3d] px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-900;
+  }
+  .secondary {
+    @apply rounded-lg border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-stone-100;
+  }
+  .caption {
+    @apply text-xs font-bold uppercase tracking-[.15em];
+  }
+  .action {
+    @apply text-sm font-semibold text-emerald-800 underline underline-offset-4;
+  }
+}
