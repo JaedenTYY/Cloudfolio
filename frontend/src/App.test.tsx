@@ -71,23 +71,46 @@ it("previews edits and preserves them on revision conflict", async () => {
   );
 });
 
-it("uploads the original file then saves only its ID", async () => {
+it("validates, previews and replaces images before saving the final ID", async () => {
   const mock = vi
     .spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(json(user))
     .mockResolvedValueOnce(json(draft))
+    .mockResolvedValueOnce(json({ imageId: "first" }, 201))
     .mockResolvedValueOnce(json({ imageId: "pic" }, 201))
     .mockResolvedValueOnce(json({ ...draft, revision: 2 }));
   render(<App />);
+  const upload = await screen.findByLabelText("Upload image");
+  const tooLarge = new File([new Uint8Array(2097153)], "large.png", {
+    type: "image/png",
+  });
+  fireEvent.change(upload, { target: { files: [tooLarge] } });
+  expect(await screen.findByRole("alert")).toHaveTextContent("2 MB");
+  expect(mock).toHaveBeenCalledTimes(2);
   const file = new File(["example"], "avatar.png", { type: "image/png" });
   fireEvent.change(await screen.findByLabelText("Upload image"), {
     target: { files: [file] },
   });
   await screen.findByText("Replace image");
   expect(mock.mock.calls[2][1]?.body).toBe(file);
+  expect(screen.getByAltText("Current upload")).toHaveAttribute(
+    "src",
+    "/api/v1/images/first",
+  );
+  fireEvent.change(upload, {
+    target: {
+      files: [new File(["replacement"], "new.png", { type: "image/png" })],
+    },
+  });
+  await waitFor(() =>
+    expect(screen.getByAltText("Current upload")).toHaveAttribute(
+      "src",
+      "/api/v1/images/pic",
+    ),
+  );
   fireEvent.click(screen.getByText("Save draft"));
   await screen.findByText("Draft saved.");
-  expect(String(mock.mock.calls[3][1]?.body)).toContain('"imageId":"pic"');
+  expect(String(mock.mock.calls[4][1]?.body)).toContain('"imageId":"pic"');
 });
 
 it("publishes the current version and links the public page", async () => {

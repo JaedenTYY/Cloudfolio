@@ -238,13 +238,18 @@ cloudfolio/
 │   └── .env.example
 ├── infra/                     # AWS CloudFormation IaC templates & examples
 │   ├── README.md
+│   ├── base.yaml
+│   ├── data.yaml
+│   ├── app.yaml
 │   └── cloudformation/
 │       └── parameters.example.json
-├── docs/                      # Architecture ADRs and 2-person task plan
+├── scripts/                   # Release, EC2 startup and stack deployment
+├── docs/                      # Architecture, tests and report drafts
 │   ├── architecture.md
 │   ├── contract.md
 │   ├── engineering-log.md
-│   └── task-segregation.md
+│   ├── group-report.md
+│   └── lab-evidence.md
 ├── Makefile                   # Unified dev, lint, format, test, and build commands
 ├── AGENTS.md                  # Rules for contributors and AI coding agents
 └── .env.example               # Shared environment variable reference
@@ -361,6 +366,10 @@ make build-linux
 ---
 
 ## Project Documentation & Task Plan
+
+- [Lab deployment and rollback](infra/README.md)
+- [Test record and viva checklist](docs/lab-evidence.md)
+- [Group report draft](docs/group-report.md), [Jaeden’s notes](docs/jaeden-report.md) and [Wai’s notes](docs/wai-report.md)
 
 - **[docs/architecture.md](docs/architecture.md)** — Architectural Decision Records (ADRs) and AWS cost/compliance rationale.
 - [GitHub Project](https://github.com/users/JaedenTYY/projects/5) — current assignments and progress.
