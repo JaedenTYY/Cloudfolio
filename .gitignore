@@ -32,9 +32,16 @@ frontend/.vite/
 frontend/coverage/
 
 # Embedded frontend assets copied into Go binary during build
+!backend/internal/web/dist/
 backend/internal/web/dist/*
 !backend/internal/web/dist/.gitkeep
 
 # Logs
 *.log
 npm-debug.log*
+
+# Local coursework guides
+/cloud-project-full-guide.md
+/cloud-project-guide-jaeden.md
+/cloud-project-guide-wai.md
+/cloud-project-overview.md

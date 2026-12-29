@@ -30,7 +30,7 @@ Developed for the **CSC3074 Cloud Computing** final group project at **Sunway Un
 | **Frontend** | React 19, TypeScript, Vite, Tailwind CSS v4 | Responsive portfolio builder, live preview, and public portfolio renderer |
 | **Backend** | Go, Gin (`github.com/gin-gonic/gin`) | Stateless REST API server and embedded SPA static file delivery |
 | **Database** | Amazon DynamoDB (On-Demand) | Users, portfolio drafts, published portfolio metadata, and slug lookups |
-| **Object Storage** | Amazon S3 (Private Bucket) | Profile avatars and project images accessed via presigned URLs |
+| **Object Storage** | Amazon S3 (Private Bucket) | Profile avatars and project images served through Go |
 | **AWS Integration** | AWS SDK for Go v2 | IAM-role-authenticated access to DynamoDB and S3 |
 | **Infrastructure as Code** | AWS CloudFormation | Reproducible VPC, ALB, ASG, DynamoDB, S3, and CloudWatch provisioning |
 | **Observability** | Amazon CloudWatch & `log/slog` | Structured JSON application logs, ALB/EC2 metrics, and scaling alarms |
@@ -67,15 +67,14 @@ flowchart TB
     end
 
     User -->|"HTTP / HTTPS"| ALB
-    User -.->|"Direct Presigned PUT/GET (Short-Lived)"| S3
     ALB -->|"SG Restricted (:8080)"| EC2A
     ALB -->|"SG Restricted (:8080)"| EC2B
     IAM -.->|"Instance Profile Credentials"| EC2A
     IAM -.->|"Instance Profile Credentials"| EC2B
     EC2A -->|"AWS SDK v2"| DDB
     EC2B -->|"AWS SDK v2"| DDB
-    EC2A -->|"Presign & Asset Metadata"| S3
-    EC2B -->|"Presign & Asset Metadata"| S3
+    EC2A -->|"Private image I/O"| S3
+    EC2B -->|"Private image I/O"| S3
     EC2A -->|"Structured JSON Logs"| CW
     EC2B -->|"Structured JSON Logs"| CW
     ALB -->|"Request & Health Metrics"| CW
@@ -120,7 +119,7 @@ flowchart LR
 | `backend/internal/server` | Gin router wiring, middleware (`SecurityHeaders`, `RequestLogger`), `go:embed` SPA fallback | Domain business logic or AWS calls |
 | `backend/internal/handler` | Parse HTTP requests, bind/validate inputs, map errors to HTTP status codes & JSON | Direct DynamoDB/S3 calls or domain rules |
 | `backend/internal/service` | Core domain logic, ownership checks, slug normalization, orchestration via interfaces | Gin `Context` types or concrete AWS clients |
-| `backend/internal/repository` | DynamoDB queries, S3 presigned URL generation, external I/O boundaries | HTTP status codes or presentation formatting |
+| `backend/internal/repository` | DynamoDB queries, private S3 reads and writes, external I/O boundaries | HTTP status codes or presentation formatting |
 | `backend/internal/web` | `go:embed all:dist` wrapper exposing compiled Vite frontend assets as `fs.FS` | Runtime disk writes |
 
 ### Routing & Caching Contract
@@ -128,7 +127,7 @@ flowchart LR
 | Route Pattern | Served By | Cache Policy | Notes |
 | --- | --- | --- | --- |
 | `GET /healthz` | `HealthHandler` | Dynamic (`200 OK` JSON) | Used by AWS ALB target group health checks |
-| `/api/v1/*` | Domain Gin handlers | Dynamic JSON | Unknown `/api/*` paths always return JSON `404`, never HTML |
+| `/api/v1/*` | Domain Gin handlers | JSON or image bytes | Unknown `/api/*` paths always return JSON `404`, never HTML |
 | `/assets/*` | Embedded `dist/assets/` | `public, max-age=31536000, immutable` | Content-hashed Vite JS/CSS bundles |
 | `/*` (non-API `GET`/`HEAD`) | Embedded `dist/index.html` | `no-cache` | Enables React client-side routes (e.g., `/dashboard`, `/editor/:id`, `/p/:slug`) |
 
@@ -136,41 +135,29 @@ flowchart LR
 
 ## Core Request Flows (Stateless & Private S3)
 
-Because requests are load-balanced across multiple EC2 instances, authentication uses **stateless JWTs** and media uploads bypass local EC2 disk via **short-lived S3 presigned URLs**:
+See the proposed [API and storage contract](docs/contract.md) and [engineering log](docs/engineering-log.md). Only the health endpoint is implemented so far.
 
 ```mermaid
 sequenceDiagram
-    actor Creator as Portfolio Creator (React SPA)
-    participant ALB as AWS ALB
-    participant App as Go + Gin Instance (EC2)
-    participant DDB as Amazon DynamoDB
-    participant S3 as Private S3 Bucket
-
-    Note over Creator,S3: 1. Private Image Upload via Presigned URL (Zero Local Disk Storage)
-    Creator->>ALB: POST /api/v1/uploads/presign (Bearer JWT, file metadata)
-    ALB->>App: Forward request
-    App->>App: Validate JWT, MIME type & max size
-    App->>S3: Generate short-lived Presigned PUT URL
-    App-->>Creator: 200 OK (presignedUrl, objectKey)
-    Creator->>S3: PUT image directly to Private S3 Bucket
-    S3-->>Creator: 200 OK
-
-    Note over Creator,S3: 2. Save & Publish Portfolio
-    Creator->>ALB: PUT /api/v1/portfolios/:id & POST /publish
-    ALB->>App: Forward to any healthy EC2 instance
-    App->>DDB: Persist portfolio & unique public slug
-    DDB-->>App: Write confirmed
-    App-->>Creator: 200 OK (publicUrl: /p/:slug)
-
-    Note over Creator,S3: 3. Public Visitor Views Published Portfolio
-    actor Visitor as Public Visitor
-    Visitor->>ALB: GET /p/:slug
-    ALB->>App: Serve embedded React index.html
-    Visitor->>ALB: GET /api/v1/public/:slug
-    ALB->>App: Query published portfolio by slug
-    App->>DDB: GetItem / Query GSI by slug
-    App->>S3: Generate short-lived Presigned GET URLs for images
-    App-->>Visitor: 200 OK (Portfolio JSON + signed image URLs)
+    actor Owner
+    participant Go as Go API
+    participant DB as DynamoDB
+    participant S3 as Private S3
+    Owner->>Go: POST /api/v1/images
+    Go->>DB: Validate session and CSRF token
+    Go->>S3: Store validated, re-encoded image
+    Go->>DB: Save ownership and metadata
+    Go-->>Owner: 201 with image ID
+    Owner->>Go: PUT /api/v1/portfolio
+    Go->>DB: Save draft if revision matches
+    Go-->>Owner: Updated revision
+    Owner->>Go: POST /api/v1/portfolio/publish
+    Go->>DB: Atomically claim slug and copy draft
+    Go-->>Owner: Published slug and new revision
+    actor Visitor
+    Visitor->>Go: GET /api/v1/public/{slug}
+    Go->>DB: Read published snapshot
+    Go-->>Visitor: Public fields only
 ```
 
 ---
@@ -255,6 +242,8 @@ cloudfolio/
 │       └── parameters.example.json
 ├── docs/                      # Architecture ADRs and 2-person task plan
 │   ├── architecture.md
+│   ├── contract.md
+│   ├── engineering-log.md
 │   └── task-segregation.md
 ├── Makefile                   # Unified dev, lint, format, test, and build commands
 ├── AGENTS.md                  # Rules for contributors and AI coding agents
@@ -336,7 +325,7 @@ make build-linux
 ## Project Documentation & Task Plan
 
 - **[docs/architecture.md](docs/architecture.md)** — Architectural Decision Records (ADRs) and AWS cost/compliance rationale.
-- **[docs/task-segregation.md](docs/task-segregation.md)** — 2-person task split, parallel sprint roadmap, and GitHub issue links (`#1`–`#12`).
+- [GitHub Project](https://github.com/users/JaedenTYY/projects/5) — current assignments and progress.
 - **[infra/README.md](infra/README.md)** — CloudFormation constraints, planned stacks, and teardown workflow.
 - **[AGENTS.md](AGENTS.md)** — Architectural invariants, coding conventions, and quality gates for contributors and coding agents.
 

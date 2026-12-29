@@ -1,0 +1,2 @@
+# Placeholder so Go's embed package compiles before frontend assets are built.
+# Production builds copy frontend/dist/* into this directory.
