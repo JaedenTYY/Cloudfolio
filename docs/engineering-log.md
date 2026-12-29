@@ -25,3 +25,9 @@ Verified five JSON blocks and 15 distinct method/path pairs. Lint, tests and bui
 ## 2026-12-29 · #2 · AWS client bootstrap
 
 Codex added SDK v2 clients and a Go setup command so local development needs Docker without the AWS CLI. The loopback override affects DynamoDB only. The first attempt on occupied port 8000 returned 405. On port 18000 the emulator accepted repeated table initialization and schema checks. After stopping it, the built binary returned 200 for /healthz and the embedded SPA on 18080 (8080 was occupied). Lint, race tests, frontend tests and build passed. No live AWS operations. Second laptop verification remains open.
+
+## 2026-12-29 · #5 · Portfolio API
+
+Codex implemented six routes, conditional draft writes and atomic snapshot changes. The API checks image ownership in each save or publish transaction, allowing 97 distinct images to leave space for the draft and two slug operations. Deletion records the original version before clearing images so another instance can retry. The bulk cleanup signature now includes this version. Fake login is opt-in on loopback and cannot delete S3 objects.
+
+Verified make lint, make test with race detection and DynamoDB Local, and make build. The local HTTP test on 18085 returned 200 and 409 for competing saves. The snapshot stayed unchanged. Unpublishing produced a public 404. A stale delete returned 412 and a valid delete returned 204. Repository tests exercised slug collisions, ownership checks and cleanup recovery with an HTTP stand-in for S3. Live AWS, real sessions (#4) and upload integration (#8) remain untested.

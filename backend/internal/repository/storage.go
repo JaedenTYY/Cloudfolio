@@ -19,10 +19,12 @@ import (
 
 // Storage holds the shared SDK clients for domain repositories.
 type Storage struct {
-	DB    *dynamodb.Client
-	S3    *s3.Client
-	table string
-	local bool
+	DB        *dynamodb.Client
+	S3        *s3.Client
+	table     string
+	bucket    string
+	fakeLogin bool
+	local     bool
 }
 
 // NewStorage loads SDK defaults without probing either storage service.
@@ -40,7 +42,7 @@ func NewStorage(ctx context.Context, cfg config.Config) (*Storage, error) {
 			o.Credentials = credentials.NewStaticCredentialsProvider(rand.Text(), rand.Text(), "")
 		}
 	})
-	return &Storage{DB: db, S3: s3.NewFromConfig(sdk), table: cfg.DynamoDBTableName, local: local}, nil
+	return &Storage{DB: db, S3: s3.NewFromConfig(sdk), table: cfg.DynamoDBTableName, bucket: cfg.S3BucketName, fakeLogin: cfg.FakeLogin, local: local}, nil
 }
 
 // InitLocalTable creates the development table without replacing existing data.

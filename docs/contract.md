@@ -2,7 +2,7 @@
 
 **Draft for [issue #1](https://github.com/JaedenTYY/Cloudfolio/issues/1) · 29 December 2026 · Jaeden and Wai**
 
-Only `GET /healthz` and the JSON fallback exist today. The routes below are proposed for review. Each account owns one portfolio. React calls relative paths through typed functions in `frontend/src/lib/`. Go derives the owner from the session. Reject client-supplied ownership fields.
+Health and the six portfolio routes are implemented. Account and image routes await integration. Each account owns one portfolio. React calls relative paths through typed functions in `frontend/src/lib/`. Go derives the owner from the session. Reject client-supplied ownership fields.
 
 ## HTTP conventions
 
@@ -64,7 +64,7 @@ Register, login and public reads are anonymous. Require a valid session everywhe
 | DELETE /portfolio | If-Match header with quoted draft ID and revision, no body | 204 after cleanup |
 | GET /public/{slug} | — | 200 portfolio object only, or 404 |
 
-First save sends a full replacement. Use empty arrays for absent lists, empty strings for optional text and null for absent images. Require a nonblank displayName. Keep the UTF-8 JSON portfolio below 100,000 bytes. Accept only HTTP(S) links and validate image ownership.
+First save sends a full replacement. Use empty arrays for absent lists, empty strings for optional text and null for absent images. Require a nonblank displayName. Keep the UTF-8 JSON portfolio below 100,000 bytes. Accept only HTTP(S) links, nonblank skills and up to 97 distinct owned image IDs per portfolio. Slug changes reserve three transaction slots.
 
 ```json
 {
@@ -102,10 +102,10 @@ Proposed Go service operations for the handoff
 
 ```go
 OpenImage(ctx context.Context, ownerID, imageID string) (body io.ReadCloser, contentType string, err error)
-DeleteAllImages(ctx context.Context, ownerID string) error
+DeleteAllImages(ctx context.Context, ownerID string, version portfolio.Version) error
 ```
 
-The caller closes the stream. Public reads resolve ownerID from the snapshot after checking membership. Make cleanup retryable. Deleting a portfolio removes the live slug and draft, then cleans up all owner images. A failed cleanup must remain recoverable before allowing a new portfolio. Versioned S3 retains prior versions for recovery.
+The caller closes the stream. The portfolio repository owns version-checked bulk deletion. Uploads must store objectKey and condition their metadata writes on the absence of the DELETING marker. Session middleware must set the Gin key `userId` and verify CSRF on writes. Public reads resolve ownerID from the snapshot after checking membership. Make cleanup retryable. Deleting a portfolio removes the live slug and draft, then cleans up all owner images. A failed cleanup must remain recoverable before allowing a new portfolio. Versioned S3 retains prior versions for recovery.
 
 ## DynamoDB access patterns
 
