@@ -118,6 +118,16 @@ func TestAccountAndImageLocal(t *testing.T) {
 	call("GET", "images/"+id, "", 401)
 	call("GET", "public/"+slug+"/images/"+id, "", 200)
 	call("GET", "public/"+slug+"/images/secret", "", 404)
+	other := `{"email":"` + rand.Text() + `@example.org","password":"` + rand.Text() + `"}`
+	call("POST", "register", other, 201)
+	original := csrf
+	csrf = call("POST", "login", other, 200)["csrfToken"].(string)
+	call("GET", "images/"+id, "", 404)
+	call("DELETE", "images/"+id, "", 404)
+	call("GET", "portfolio", "", 404)
+	csrf = ""
+	call("POST", "logout-all", "", 403)
+	csrf = original
 	cookie = second
 	call("POST", "logout-all", "", 204)
 	cookie = first

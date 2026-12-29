@@ -43,3 +43,9 @@ Codex added React authentication, an editor and a shared preview/public renderer
 ## 2026-12-29 · #9, #10, #14 and #15 · Infrastructure preparation
 
 Codex adapted the supplied templates and release scripts to the repository. Deployment uses the actual Go environment names and embedded asset path. Versioned releases include a checksum. cfn-lint passed for all three templates in us-east-1, bash syntax checks passed and a local build produced a checksum-verified static Linux amd64 binary. No deployment, CloudWatch delivery, TLS, alarm or rollover result is claimed.
+
+## 2026-12-30 · #8, #11 and #16–21 · Verification and reporting
+
+Codex exercised the Go binary with DynamoDB Local and a loopback Moto S3 emulator. A Chromium session uploaded and replaced an image, reloaded the saved draft and displayed the published image in a separate mobile context. Two local processes shared sessions. Private access, removal and snapshot checks passed. The regression suite now covers rejected oversized files, replacement preview, cross-account denial and missing CSRF. Lint, race tests with the local table, seven React tests and the production build passed.
+
+The [group report](group-report.md), [lab record](lab-evidence.md), [Jaeden notes](jaeden-report.md) and [Wai notes](wai-report.md) separate observed local behavior from required deployment evidence. The local presentation uses the project's browser captures. Actual cost, live AWS results, personal reflection and submission remain outstanding.

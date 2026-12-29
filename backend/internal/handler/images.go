@@ -59,6 +59,10 @@ func (h Images) Serve(c *gin.Context) {
 		c.JSON(409, gin.H{"code": err.Error(), "error": "Image is in use or deletion is pending."})
 		return
 	}
+	if err == portfolio.ErrLarge {
+		c.JSON(413, gin.H{"code": "too_large", "error": "Use at most 2 MB, 4096 pixels per side and 4 million pixels in total."})
+		return
+	}
 	if err == portfolio.ErrMedia {
 		c.JSON(415, gin.H{"code": "unsupported_media", "error": "Choose a JPEG, PNG or WebP image."})
 		return
