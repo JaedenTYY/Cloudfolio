@@ -31,3 +31,7 @@ Codex added SDK v2 clients and a Go setup command so local development needs Doc
 Codex implemented six routes, conditional draft writes and atomic snapshot changes. The API checks image ownership in each save or publish transaction, allowing 97 distinct images to leave space for the draft and two slug operations. Deletion records the original version before clearing images so another instance can retry. The bulk cleanup signature now includes this version. Fake login is opt-in on loopback and cannot delete S3 objects.
 
 Verified make lint, make test with race detection and DynamoDB Local, and make build. The local HTTP test on 18085 returned 200 and 409 for competing saves. The snapshot stayed unchanged. Unpublishing produced a public 404. A stale delete returned 412 and a valid delete returned 204. Repository tests exercised slug collisions, ownership checks and cleanup recovery with an HTTP stand-in for S3. Live AWS, real sessions (#4) and upload integration (#8) remain untested.
+
+## 2026-12-29 · #4 and #8 · Identity and private media
+
+Codex implemented Argon2id login, opaque sessions, CSRF, expiry and logout across devices, plus validated uploads and snapshot-scoped image access. Production forces secure cookies. DynamoDB Local and an HTTP S3 stand-in passed the registration, duplicate, session, upload, reference protection, public image and logout checks. Lint, race tests and build passed. Direct bucket denial still needs evidence in the lab.

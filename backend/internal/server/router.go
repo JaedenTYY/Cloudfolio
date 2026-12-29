@@ -4,6 +4,7 @@ package server
 import (
 	"io/fs"
 	"log/slog"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 
@@ -17,6 +18,8 @@ type Dependencies struct {
 	Logger        *slog.Logger
 	HealthHandler *handler.HealthHandler
 	Portfolio     handler.PortfolioHandler
+	Accounts      handler.Accounts
+	Images        handler.Images
 	FrontendFS    fs.FS
 }
 
@@ -43,23 +46,36 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 
 	router.Use(gin.Recovery())
 	router.Use(SecurityHeaders())
+	if id := deps.Config.InstanceID; id != "" {
+		router.Use(func(c *gin.Context) { c.Header("X-Served-By", id) })
+	}
 	router.Use(RequestLogger(logger))
 
 	// Health check endpoint used by AWS Application Load Balancer and local smoke checks.
 	router.GET("/healthz", deps.HealthHandler.Check)
 
-	api := router.Group("/api/v1")
+	guard := http.NewCrossOriginProtection()
+	api := router.Group("/api/v1", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		if guard.Check(c.Request) != nil {
+			c.AbortWithStatusJSON(403, gin.H{"code": "csrf_failed", "error": "Cross-origin request rejected."})
+		}
+	})
+	accounts := deps.Accounts
+	accounts.Fake = deps.Config.FakeLogin
+	accounts.Secure = deps.Config.CookieSecure
+	api.POST("/register", accounts.Credentials)
+	api.POST("/login", accounts.Credentials)
 	api.GET("/public/:slug", deps.Portfolio.Public)
-	owner := api.Group("/portfolio")
-	if deps.Config.FakeLogin {
-		owner.Use(func(c *gin.Context) {
-			if c.Request.Method != "GET" && (c.GetHeader("X-CSRF-Token") != "local-test" || c.GetHeader("Sec-Fetch-Site") == "cross-site") {
-				c.AbortWithStatusJSON(403, gin.H{"code": "csrf_failed", "error": "Invalid local CSRF token."})
-				return
-			}
-			c.Set("userId", "test-user")
-		})
-	}
+	api.GET("/public/:slug/images/:id", deps.Images.Serve)
+	auth := api.Group("", accounts.Require)
+	auth.GET("/me", accounts.Session)
+	auth.POST("/logout", accounts.Session)
+	auth.POST("/logout-all", accounts.Session)
+	auth.POST("/images", deps.Images.Serve)
+	auth.GET("/images/:id", deps.Images.Serve)
+	auth.DELETE("/images/:id", deps.Images.Serve)
+	owner := auth.Group("/portfolio")
 	owner.GET("", deps.Portfolio.Owner)
 	owner.PUT("", deps.Portfolio.Owner)
 	owner.POST("/publish", deps.Portfolio.Owner)

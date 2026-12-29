@@ -12,6 +12,8 @@ import (
 
 // Config holds runtime configuration loaded from environment variables.
 type Config struct {
+	CookieSecure    bool
+	InstanceID      string
 	FakeLogin       bool
 	AppEnv          string
 	Port            string
@@ -47,7 +49,11 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("invalid FAKE_LOGIN: %w", err)
 	}
-	cfg := Config{FakeLogin: fake,
+	secure, err := strconv.ParseBool(envString("COOKIE_SECURE", "false"))
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid COOKIE_SECURE: %w", err)
+	}
+	cfg := Config{CookieSecure: secure, InstanceID: envString("INSTANCE_ID", "laptop"), FakeLogin: fake,
 		AppEnv:            strings.ToLower(envString("APP_ENV", "development")),
 		Port:              envString("PORT", "8080"),
 		LogLevel:          strings.ToLower(envString("LOG_LEVEL", "info")),
@@ -60,6 +66,9 @@ func Load() (Config, error) {
 		S3BucketName:      envString("S3_BUCKET_NAME", "cloudfolio-assets-dev"),
 	}
 
+	if cfg.AppEnv == "production" {
+		cfg.CookieSecure = true
+	}
 	if err := cfg.validate(); err != nil {
 		return Config{}, err
 	}
@@ -82,7 +91,7 @@ func (c Config) validate() error {
 		return fmt.Errorf("invalid APP_ENV %q: must be development, test, or production", c.AppEnv)
 	}
 
-	if c.FakeLogin && (c.AppEnv != "development" || c.DynamoDBEndpoint == "" || envString("COOKIE_SECURE", "false") != "false") {
+	if c.FakeLogin && (c.AppEnv != "development" || c.DynamoDBEndpoint == "" || c.CookieSecure) {
 		return fmt.Errorf("fake login requires local development with DynamoDB Local and insecure cookies")
 	}
 	if c.AWSRegion != "us-east-1" {
