@@ -277,6 +277,25 @@ cp frontend/.env.example frontend/.env.local
 make setup
 ```
 
+### DynamoDB Local
+
+Run from the repository root with Docker running. Go reads exported shell variables. Copying an env file alone does not load it.
+
+```bash
+docker run --rm -d --name cloudfolio-db -p 127.0.0.1:18000:8000 \
+  amazon/dynamodb-local -jar DynamoDBLocal.jar -sharedDb -inMemory
+export DYNAMODB_ENDPOINT=http://127.0.0.1:18000
+export DYNAMODB_TABLE_NAME=cloudfolio-dev
+# Once the container is ready, create or verify the table.
+(cd backend && go run ./cmd/server -init-local-db)
+```
+
+The setup command checks string partition key PK and sort key SK. Repeat it after restarting the container. The in-memory emulator loses its data on `docker stop cloudfolio-db`. Keep the exports in the shell running Go. If port 8000 is busy, the mapping above already uses host port 18000.
+
+Only DynamoDB uses this override and disposable local signing values. S3 keeps the SDK credential chain. Leave DYNAMODB_ENDPOINT unset on EC2 and use LabInstanceProfile in us-east-1. Normal startup never creates tables. SDK HTTP attempts time out after five seconds.
+
+To check the embedded app independently of storage, run `make build && ./bin/cloudfolio`. In another terminal run `curl -fsS http://localhost:8080/healthz` and open `http://localhost:8080/`. If 8080 is occupied, export `PORT=18080` and `VITE_API_PROXY_TARGET=http://localhost:18080` and use that port instead.
+
 ### 3. Run Local Development Servers
 
 ```bash

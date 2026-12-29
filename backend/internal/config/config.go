@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ type Config struct {
 
 	AWSRegion         string
 	DynamoDBTableName string
+	DynamoDBEndpoint  string
 	S3BucketName      string
 }
 
@@ -48,6 +50,7 @@ func Load() (Config, error) {
 		WriteTimeout:      time.Duration(writeTimeoutSec) * time.Second,
 		ShutdownTimeout:   time.Duration(shutdownTimeoutSec) * time.Second,
 		AWSRegion:         envString("AWS_REGION", "us-east-1"),
+		DynamoDBEndpoint:  envString("DYNAMODB_ENDPOINT", ""),
 		DynamoDBTableName: envString("DYNAMODB_TABLE_NAME", "cloudfolio-dev"),
 		S3BucketName:      envString("S3_BUCKET_NAME", "cloudfolio-assets-dev"),
 	}
@@ -71,6 +74,18 @@ func (c Config) validate() error {
 		return fmt.Errorf("invalid APP_ENV %q: must be development, test, or production", c.AppEnv)
 	}
 
+	if c.AWSRegion != "us-east-1" {
+		return fmt.Errorf("AWS_REGION must be us-east-1")
+	}
+	if c.DynamoDBEndpoint != "" {
+		u, err := url.Parse(c.DynamoDBEndpoint)
+		if c.AppEnv == "production" || err != nil || u.Scheme != "http" || (u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost") || u.Port() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+			return fmt.Errorf("DYNAMODB_ENDPOINT requires a non-production HTTP loopback URL with a port")
+		}
+		if port, err := strconv.ParseUint(u.Port(), 10, 16); err != nil || port == 0 {
+			return fmt.Errorf("invalid DYNAMODB_ENDPOINT port")
+		}
+	}
 	portNum, err := strconv.Atoi(c.Port)
 	if err != nil || portNum < 1 || portNum > 65535 {
 		return fmt.Errorf("invalid PORT %q: must be an integer between 1 and 65535", c.Port)
