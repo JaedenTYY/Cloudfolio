@@ -1,0 +1,23 @@
+# CloudFolio engineering log
+
+## 2026-12-28 · [#1](https://github.com/JaedenTYY/Cloudfolio/issues/1) · API and storage design
+
+**Goal.** Let Jaeden build the editor while Wai builds accounts and image handling. Both can work from the same [request examples](contract.md).
+
+**Process.** Compared the four local guides with the router, configuration and README. Kept the existing API prefix and configuration names. Traced the operations users need before picking DynamoDB keys. Marked the previous task split as historical.
+
+**Decisions and costs.** A shared session record lets either EC2 instance reject a revoked cookie, at the cost of database reads on authenticated requests. Passing uploads through Go allows validation and metadata removal but consumes memory on small instances. A public snapshot duplicates portfolio data but keeps unpublished edits private.
+
+**Worked example.** Two browser tabs load revision 1. React sends the revision it actually loaded. The Go handler validates the payload and the service requests a conditional save. DynamoDB accepts the first write and advances to 2. The second write fails its condition. Go maps that conflict to HTTP 409 and React keeps the unsaved edits. The database enforces the check even when the requests reach different servers.
+
+**AI assistance.** Codex compared the supplied guides and repository, drafted the contract and updated contributor guidance. The proposed payloads and limits await team review. No feature implementation or AWS deployment took place.
+
+**Next review.** Walk through the contract checklist together. Record agreed values and add regression tests with the relevant feature tickets.
+
+**Verification.** Parsed four JSON examples and counted 15 proposed routes. Confirmed all four guides are ignored. `make lint`, `make test` and `make build` passed for the existing scaffold. These checks do not exercise the proposed API.
+
+## 2026-12-29 · #1 · API failure cases
+
+Codex drafted proposed limits and traced concurrent saves, slug conflicts, private image access and partial deletion. Revisions can restart when a portfolio is recreated. Pairing draftId with revision prevents an old tab from overwriting or deleting a replacement. A durable deletion marker lets another server resume interrupted cleanup.
+
+Verified five JSON blocks and 15 distinct method/path pairs. Lint, tests and build passed for the scaffold. Team review and endpoint tests remain pending.

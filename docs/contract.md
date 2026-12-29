@@ -1,0 +1,154 @@
+# CloudFolio API and storage contract
+
+**Draft for [issue #1](https://github.com/JaedenTYY/Cloudfolio/issues/1) · 29 December 2026 · Jaeden and Wai**
+
+Only `GET /healthz` and the JSON fallback exist today. The routes below are proposed for review. Each account owns one portfolio. React calls relative paths through typed functions in `frontend/src/lib/`. Go derives the owner from the session. Reject client-supplied ownership fields.
+
+## HTTP conventions
+
+Prefix every route below with `/api/v1`. Use JSON with camelCase keys unless specified. A dash means no body. Return `Cache-Control: no-store` for session, portfolio and image responses. Unknown API routes keep the existing 404 body `{"error":"not found"}`. The public React route `/p/{slug}` serves the SPA, which fetches the public JSON separately.
+
+For known routes, switch on the stable code. Display the safe error message. Never expose SDK errors or credentials.
+
+```json
+{"code":"revision_conflict","error":"The draft changed. Reload before saving."}
+```
+
+| Status | Codes |
+| --- | --- |
+| 400 | invalid_input |
+| 401 | invalid_credentials, unauthenticated |
+| 403 | csrf_failed |
+| 404 | not_found (includes another owner's image) |
+| 409 | email_taken, revision_conflict, slug_taken, image_in_use, deletion_pending |
+| 412 | precondition_failed |
+| 413 / 415 | too_large / unsupported_media |
+| 500 / 503 | internal_error / unavailable, cleanup_incomplete |
+
+## Accounts · Wai
+
+| Method and path | Body | Success |
+| --- | --- | --- |
+| POST /register | credentials | 201 identity, then sign in |
+| POST /login | credentials | 200 session and Set-Cookie |
+| GET /me | — | 200 session |
+| POST /logout | — | 204, revoke session and clear cookie |
+| POST /logout-all | — | 204, increment sessionVersion and clear cookie |
+
+Credentials contain email and password strings. The registration response is the identity alone. Login and /me return the same session shape. Logout endpoints return an empty body. On 401, clear the cached identity and ask for sign-in while preserving unsaved edits.
+
+**Proposed session lifetime.** Use an absolute 24-hour lifetime from login. Set cookie Max-Age to 86400 seconds and expiresAt to the same deadline. At or after that timestamp return 401 unauthenticated. Activity never extends the deadline. This avoids a database write per request at the cost of a daily sign-in.
+
+Credentials example (fictional test data)
+
+```json
+{"email":"student@example.com","password":"example-only-passphrase"}
+```
+
+Identity contains only userId and email. A session adds csrfToken.
+
+```json
+{"userId":"u1","email":"student@example.com","csrfToken":"example-only"}
+```
+
+Register, login and public reads are anonymous. Require a valid session everywhere else. Check same-origin requests for writes, including register and login. Require `X-CSRF-Token` matching the session on authenticated writes. React obtains it from login or /me. Use a random opaque `cloudfolio_session` cookie with HttpOnly, SameSite=Lax, Path=/ and Secure on AWS. Store only its hash as the session key. Reject expired sessions and mismatched sessionVersion on every request, even before DynamoDB TTL cleanup. Read current session and user records consistently.
+
+## Portfolio · Jaeden
+
+| Method and path | Body | Success |
+| --- | --- | --- |
+| GET /portfolio | — | 200 draft envelope or 404 before first save |
+| PUT /portfolio | revision and portfolio, plus draftId on updates | 200 draft envelope |
+| POST /portfolio/publish | draftId, revision and slug | 200 draft envelope |
+| POST /portfolio/unpublish | draftId and revision | 200 draft envelope with null publishedSlug |
+| DELETE /portfolio | If-Match header with quoted draft ID and revision, no body | 204 after cleanup |
+| GET /public/{slug} | — | 200 portfolio object only, or 404 |
+
+First save sends a full replacement. Use empty arrays for absent lists, empty strings for optional text and null for absent images. Require a nonblank displayName. Keep the UTF-8 JSON portfolio below 100,000 bytes. Accept only HTTP(S) links and validate image ownership.
+
+```json
+{
+  "revision": 0,
+  "portfolio": {
+    "profile": {"displayName":"Ada","headline":"Student","imageId":"img1"},
+    "bio": "I build web apps.",
+    "skills": ["Go","React"],
+    "experience": [{"company":"Example","role":"Intern","period":"2026"}],
+    "education": [{"school":"Sunway","qualification":"BSc","period":"2024–2027"}],
+    "projects": [{"title":"CloudFolio","description":"Portfolio builder","url":"https://example.com","imageId":null}],
+    "links": [{"label":"Website","url":"https://example.com"}]
+  }
+}
+```
+
+For creation send only the two top-level fields shown above. For subsequent saves, publish and unpublish include the returned draftId as well. Check it alongside revision in each conditional write. A mismatch returns 409 revision_conflict. Require all portfolio keys and the illustrated types. Revision is a nonnegative integer. On PUT send no owner ID, slug or account fields. An owner GET or successful save, publish or unpublish returns the same shape plus publishedSlug and a server-generated draftId unique to this draft lifetime. Send the draftId and revision as a quoted ETag on owner draft responses, for example `ETag: "d1-1"`. React can reuse that header value verbatim for DELETE. Missing or malformed If-Match returns 400 invalid_input.
+
+The response repeats the portfolio with revision 1 and adds `"draftId":"d1"` and `"publishedSlug":null`. Preview uses the owner's draft. Publish with `{"draftId":"d1","revision":1,"slug":"ada-dev"}`. The response now has revision 2 and publishedSlug "ada-dev". Slugs match `^[a-z0-9]+(-[a-z0-9]+)*$` and are 3–40 characters. Unpublish with `{"draftId":"d1","revision":2}`. Delete at revision 3 with `If-Match: "d1-3"`. A mismatched draft ID or stale revision in If-Match returns 412 precondition_failed.
+
+Revision 0 means create only. Every successful save, publish or unpublish increments the revision. On a stale JSON revision return 409 and keep local edits in React. Never automatically retry with a newer revision. Draft edits leave the live snapshot untouched. Public responses allow only the portfolio fields above, excluding account email, owner ID and session data.
+
+## Images · Wai supplies the component and Go operations
+
+| Method and path | Body | Success |
+| --- | --- | --- |
+| POST /images | raw JPEG, PNG or WebP bytes with matching Content-Type | 201 `{"imageId":"img1"}` |
+| GET /images/{id} | — | 200 image bytes with stored MIME type |
+| DELETE /images/{id} | — | 204, or 409 if used by draft or live snapshot |
+| GET /public/{slug}/images/{id} | — | 200 image bytes only if referenced by this live snapshot, otherwise 404 |
+
+The React upload component returns the ID to the editor. Cap the request at 2,097,152 bytes before reading. Check actual type and dimensions before full decode. **Proposed limit.** Require positive dimensions, at most 4096 pixels per side and at most 4,000,000 total pixels. Reject either excess with 413 too_large. For example, 2000 × 2000 fits and 3000 × 2000 fails even when compressed below the byte cap. Four million RGBA pixels alone take 16 MB before decoder and encoder buffers. Re-encode to JPEG or PNG to strip metadata. Store in private, versioned S3 at `images/{ownerID}/{imageID}` using random IDs. Write metadata after S3 succeeds. On metadata failure reconcile uncertain writes before removing an orphan. Never return raw S3 keys or accept a user-provided storage path.
+
+Proposed Go service operations for the handoff
+
+```go
+OpenImage(ctx context.Context, ownerID, imageID string) (body io.ReadCloser, contentType string, err error)
+DeleteAllImages(ctx context.Context, ownerID string) error
+```
+
+The caller closes the stream. Public reads resolve ownerID from the snapshot after checking membership. Make cleanup retryable. Deleting a portfolio removes the live slug and draft, then cleans up all owner images. A failed cleanup must remain recoverable before allowing a new portfolio. Versioned S3 retains prior versions for recovery.
+
+## DynamoDB access patterns
+
+Use the existing DYNAMODB_TABLE_NAME and S3_BUCKET_NAME settings in us-east-1. One on-demand table uses string partition key PK and string sort key SK. Braces mark substitutions. No scan or secondary index is needed.
+
+| Operation | PK | SK | Stored attributes |
+| --- | --- | --- | --- |
+| Resolve normalized email | EMAIL#{trimmed lower-case email} | LOCK | userId |
+| Check password and session version | USER#{userId} | PROFILE | email, Argon2id passwordHash, sessionVersion |
+| Authenticate cookie | SESSION#{tokenHash} | SESSION | userId, sessionVersion, csrfToken, expiresAt (Unix seconds, number) |
+| Read or replace draft | USER#{userId} | DRAFT | draftId, revision, portfolio, publishedSlug |
+| List or retrieve images | USER#{userId} | IMAGE#{imageId} | objectKey, contentType, sizeBytes |
+| Resolve public page | SLUG#{slug} | PUBLIC | ownerId, portfolio snapshot |
+
+- Register by creating the email lock and profile in one conditional transaction. Concurrent signups for one normalized email yield one winner.
+- Save by checking the revision in the write itself. A separate read and unconditional write lets two tabs overwrite each other.
+- Publish in one transaction. Check the draft revision in its update, put a snapshot only if the slug is free or already owned, and delete the previous slug only when changing names. Check ownership on deletion. A failed transaction preserves the previous page.
+- Unpublish and delete remove the owned slug atomically with the draft change. Use consistent snapshot reads so removed pages stop resolving. Query image metadata by owner and SK prefix, following pagination.
+
+## Failure cases for React and Go
+
+| Scenario | Expected server result | React behavior |
+| --- | --- | --- |
+| Two tabs save revision 1 | First save returns 200 with revision 2. Second returns 409 revision_conflict. | Keep the losing tab’s edits and offer to load the latest draft. |
+| Two owners publish the same free slug | One 200 and one 409 slug_taken. The losing owner’s existing page stays live. | Keep the draft and prompt for another slug. |
+| Visitor requests an image added after the last publish | 404 not_found even if the owner can see it in preview | Show a placeholder. |
+| Delete uses an old ETag | 412 precondition_failed, no data removed | Reload and ask the owner to confirm again. |
+
+### Proposed recovery after partial deletion
+
+DynamoDB and S3 cannot commit a single shared transaction. Make progress durable so any instance can resume.
+
+1. In the conditional transaction that removes the draft and slug, write a marker at `USER#{userId} / DELETING` with the deleted draftId and revision. Block new draft creation and image metadata writes while the marker exists. Check the marker inside those writes. Return 409 deletion_pending on blocked writes and owner draft reads.
+2. Delete each S3 object before removing its metadata. Treat already absent objects as cleaned up. If cleanup fails, keep the marker and remaining metadata. Return 503 with the following body. The public page already returns 404.
+
+```json
+{"code":"cleanup_incomplete","error":"The page is offline. Retry deletion to finish image cleanup.","draftId":"d1","revision":3}
+```
+
+3. React offers a retry with the same `If-Match: "d1-3"`. A 409 deletion_pending response also includes the deleted draftId and revision so a refreshed tab can resume. Only a matching marker authorizes resuming cleanup. When all images are gone, remove the marker and return 204. With neither draft nor marker, return 404. Never automatically retry against a newly created draft. A new draft gets a fresh ID even if its revision repeats, so a delayed delete cannot erase it.
+
+## Joint review before closing #1
+
+- [ ] Jaeden and Wai confirm payloads, limits, slug rules, raw upload format and Go signatures.
+- [ ] Review the proposed 24-hour session, image limits and deletion recovery above.
+- [ ] Walk through two tabs saving revision 1, two owners claiming one slug, and a visitor requesting a draft-only image. Expected outcomes are one successful save, one slug owner and a 404.

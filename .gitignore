@@ -38,3 +38,9 @@ backend/internal/web/dist/*
 # Logs
 *.log
 npm-debug.log*
+
+# Local coursework guides
+/cloud-project-full-guide.md
+/cloud-project-guide-jaeden.md
+/cloud-project-guide-wai.md
+/cloud-project-overview.md

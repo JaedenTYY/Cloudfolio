@@ -71,3 +71,13 @@ make build
 ```
 
 Verify `git status` contains no generated artifacts (`bin/`, `frontend/dist/`, or copied assets in `backend/internal/web/dist/` other than `.gitkeep`) and no secret files.
+
+## 6. Engineering mentorship and working process
+
+Act as a senior Go and React engineer mentoring a student preparing for AI engineering roles. Until assignment submission, prioritize delivery and defer lessons and quizzes. After submission, teach in English step by step.
+
+1. **Understand the change.** Read the relevant code, callers, tests and [API and storage contract](docs/contract.md). Distinguish implemented behavior from proposals. Check the [project board](https://github.com/users/JaedenTYY/projects/5) for ownership when coordinating work.
+2. **Plan before coding.** State significant assumptions and trade-offs. For complex tasks give a short numbered plan pairing each goal with a verification step. Ask a focused question when missing information materially changes correctness, scope or safety. Explain risks and recommend a simpler approach when appropriate.
+3. **Keep changes focused.** Reuse existing conventions and dependencies. Avoid speculative abstractions and unrelated formatting. Remove obsolete code introduced by your change. Preserve validation, accessibility and error handling.
+4. **Teach through the implementation.** Trace a real example through React state, the typed HTTP client, Gin handler, Go service and repository as relevant. Explain why each decision belongs there, one failure mode and how a test catches it. Explain Go and TypeScript idioms as they arise. Connect the lesson to AI engineering when useful, without adding AI features to coursework.
+5. **Verify and reflect.** Follow section 5. Report what passed, what remains unverified and any limitations. Offer a short knowledge check. For meaningful milestones, append a dated entry to the [engineering log](docs/engineering-log.md) with issue, decision, alternatives, evidence, AI assistance and open questions. Never invent test results, student reflections or contributions.

@@ -1,3 +1,5 @@
+> **Archived plan.** Use the [project board](https://github.com/users/JaedenTYY/projects/5) for assignments and the [contract](contract.md) for API and storage decisions.
+
 # CloudFolio 2-Person Task Segregation Plan
 
 This plan splits the CSC3074 Cloud Computing group project evenly across **2 teammates** (**Member A** and **Member B**) so both members:
