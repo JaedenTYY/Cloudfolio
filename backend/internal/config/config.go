@@ -12,6 +12,7 @@ import (
 
 // Config holds runtime configuration loaded from environment variables.
 type Config struct {
+	FakeLogin       bool
 	AppEnv          string
 	Port            string
 	LogLevel        string
@@ -42,7 +43,11 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
-	cfg := Config{
+	fake, err := strconv.ParseBool(envString("FAKE_LOGIN", "false"))
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid FAKE_LOGIN: %w", err)
+	}
+	cfg := Config{FakeLogin: fake,
 		AppEnv:            strings.ToLower(envString("APP_ENV", "development")),
 		Port:              envString("PORT", "8080"),
 		LogLevel:          strings.ToLower(envString("LOG_LEVEL", "info")),
@@ -64,6 +69,9 @@ func Load() (Config, error) {
 
 // Address returns the TCP listen address in ":<port>" format.
 func (c Config) Address() string {
+	if c.FakeLogin {
+		return "127.0.0.1:" + c.Port
+	}
 	return ":" + c.Port
 }
 
@@ -74,6 +82,9 @@ func (c Config) validate() error {
 		return fmt.Errorf("invalid APP_ENV %q: must be development, test, or production", c.AppEnv)
 	}
 
+	if c.FakeLogin && (c.AppEnv != "development" || c.DynamoDBEndpoint == "" || envString("COOKIE_SECURE", "false") != "false") {
+		return fmt.Errorf("fake login requires local development with DynamoDB Local and insecure cookies")
+	}
 	if c.AWSRegion != "us-east-1" {
 		return fmt.Errorf("AWS_REGION must be us-east-1")
 	}

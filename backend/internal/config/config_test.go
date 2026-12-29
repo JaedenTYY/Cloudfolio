@@ -72,3 +72,22 @@ func TestStorageSettings(t *testing.T) {
 		t.Error("accepted wrong region")
 	}
 }
+
+func TestFakeLoginRequiresLocalDevelopment(t *testing.T) {
+	t.Setenv("FAKE_LOGIN", "true")
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("COOKIE_SECURE", "false")
+	t.Setenv("DYNAMODB_ENDPOINT", "")
+	if _, err := Load(); err == nil {
+		t.Fatal("enabled without local DB")
+	}
+	t.Setenv("DYNAMODB_ENDPOINT", "http://127.0.0.1:18000")
+	cfg, err := Load()
+	if err != nil || cfg.Address() != "127.0.0.1:"+cfg.Port {
+		t.Fatal("expected loopback", err)
+	}
+	t.Setenv("APP_ENV", "production")
+	if _, err := Load(); err == nil {
+		t.Fatal("enabled in production")
+	}
+}

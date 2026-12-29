@@ -16,6 +16,7 @@ type Dependencies struct {
 	Config        config.Config
 	Logger        *slog.Logger
 	HealthHandler *handler.HealthHandler
+	Portfolio     handler.PortfolioHandler
 	FrontendFS    fs.FS
 }
 
@@ -47,8 +48,23 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 	// Health check endpoint used by AWS Application Load Balancer and local smoke checks.
 	router.GET("/healthz", deps.HealthHandler.Check)
 
-	// Versioned REST API group (domain endpoints will be mounted here in subsequent iterations).
-	_ = router.Group("/api/v1")
+	api := router.Group("/api/v1")
+	api.GET("/public/:slug", deps.Portfolio.Public)
+	owner := api.Group("/portfolio")
+	if deps.Config.FakeLogin {
+		owner.Use(func(c *gin.Context) {
+			if c.Request.Method != "GET" && (c.GetHeader("X-CSRF-Token") != "local-test" || c.GetHeader("Sec-Fetch-Site") == "cross-site") {
+				c.AbortWithStatusJSON(403, gin.H{"code": "csrf_failed", "error": "Invalid local CSRF token."})
+				return
+			}
+			c.Set("userId", "test-user")
+		})
+	}
+	owner.GET("", deps.Portfolio.Owner)
+	owner.PUT("", deps.Portfolio.Owner)
+	owner.POST("/publish", deps.Portfolio.Owner)
+	owner.POST("/unpublish", deps.Portfolio.Owner)
+	owner.DELETE("", deps.Portfolio.Owner)
 
 	// Same-origin embedded React SPA fallback.
 	router.NoRoute(spaFallbackHandler(deps.FrontendFS))

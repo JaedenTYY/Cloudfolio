@@ -135,7 +135,7 @@ flowchart LR
 
 ## Core Request Flows (Stateless & Private S3)
 
-See the proposed [API and storage contract](docs/contract.md) and [engineering log](docs/engineering-log.md). Only the health endpoint is implemented so far.
+See the proposed [API and storage contract](docs/contract.md) and [engineering log](docs/engineering-log.md). Health and portfolio routes are implemented. Account and image endpoints are separate work.
 
 ```mermaid
 sequenceDiagram
@@ -295,6 +295,25 @@ The setup command checks string partition key PK and sort key SK. Repeat it afte
 Only DynamoDB uses this override and disposable local signing values. S3 keeps the SDK credential chain. Leave DYNAMODB_ENDPOINT unset on EC2 and use LabInstanceProfile in us-east-1. Normal startup never creates tables. SDK HTTP attempts time out after five seconds.
 
 To check the embedded app independently of storage, run `make build && ./bin/cloudfolio`. In another terminal run `curl -fsS http://localhost:8080/healthz` and open `http://localhost:8080/`. If 8080 is occupied, export `PORT=18080` and `VITE_API_PROXY_TARGET=http://localhost:18080` and use that port instead.
+
+### Portfolio API development
+
+Start DynamoDB Local and export the variables above first. Run the integration test with the emulator, then serve a local test identity on loopback.
+
+```bash
+(cd backend && go test -count=1 -run TestPortfolioLocal ./internal/repository)
+FAKE_LOGIN=true PORT=18080 make dev-backend
+```
+
+In another terminal, save a draft and inspect its ETag.
+
+```bash
+curl -i -X PUT http://127.0.0.1:18080/api/v1/portfolio \
+  -H 'Content-Type: application/json' -H 'X-CSRF-Token: local-test' \
+  -d '{"revision":0,"portfolio":{"profile":{"displayName":"Ada","headline":"","imageId":null},"bio":"","skills":[],"experience":[],"education":[],"projects":[],"links":[]}}'
+```
+
+Use the returned draftId and revision for updates. Local writes require the sample header. Fake login requires development mode, insecure local cookies and a loopback DynamoDB endpoint. It cannot remove S3 objects. Without session middleware or explicit fake login, owner routes return 401. Public reads need no login.
 
 ### 3. Run Local Development Servers
 

@@ -61,6 +61,7 @@ func main() {
 		Config:        cfg,
 		Logger:        logger,
 		HealthHandler: healthHandler,
+		Portfolio:     handler.PortfolioHandler{Service: service.PortfolioService{Store: storage}},
 		FrontendFS:    distFS,
 	})
 	if err != nil {
