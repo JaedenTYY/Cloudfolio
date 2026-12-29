@@ -9,11 +9,18 @@
 | Scaling · #17 | The template sets a target of 300 requests per minute per target and capacity of two to three instances. | Time series of requests, CPU and group capacity, activity history, p95, error fraction |
 | Server loss · #18 | After stopping local-A, local-B served both the owner session and public page. This test used direct connections. | Time to remove a failed target, observed errors and time to restore two healthy targets |
 | Access · #8 and #17 | Anonymous private read returned 401, another user got 404, and an unsigned read against Moto returned 403. Tests also rejected foreign image references and conflicting slugs. | Private S3 denial, firewall, HTTPS redirect, authenticated isolation and revocation |
-| Restore · #18 | No live restore test yet. | Separate restored table, matching sample, previous S3 object version and cleanup receipt |
+| Restore · #18 | Moto restored a prior draft revision to a separate table and returned the older image by version ID. See [local measurements](jaeden-report.md). | Separate restored table, matching sample, previous S3 object version and cleanup receipt |
 
 ## Reproduction on a laptop
 
 Follow the [DynamoDB Local instructions](../README.md). With the emulator running, export DYNAMODB_ENDPOINT in the shell. Run `make lint`, `make test` and `make build`. Check the test output includes **PASS** for TestAccountAndImageLocal and TestPortfolioLocal. Without the endpoint those two tests skip. The Go tests use an HTTP stand-in for S3. The additional two-process walkthrough used Moto and isolated local credentials. It did not use production keys. Check each laptop independently with fake login disabled and storage offline. Record the port, health response and SPA result. Run the browser flow on the real app after deployment.
+
+### Jaeden’s local release check · 30 December 2026
+
+- Revision `89959ab` produced a static Linux amd64 release with SHA-256 `3ef9cb923d6e1877f042c3ca80c8a0f810d90f10e0dfda39e7a2993295e38ff7`. The checksum applies to this build.
+- The native server with APP_ENV=production and metadata lookup disabled returned HTTP 200 on both `http://[::1]:8080/` and `/healthz`. The health response included `X-Served-By: jaeden-local`. IPv4 loopback was occupied. The second laptop check is still pending.
+- Both isolated Linux containers ran the release on internal port 8080 as UID 65534 with read-only filesystems. Request logs parsed as JSON. The [report](jaeden-report.md) lists three measured restart trials. No ALB, Auto Scaling, systemd or CloudWatch participated.
+- Moto restored the full synthetic draft item in a separate table and the previous PNG bytes. The restored image SHA-256 was `98a8fa61dc04d83f3ad4d2f42ce354dde4fa1e3dfa570be562673766dc11901e`. These local resources were temporary.
 
 ## Before collecting results
 
