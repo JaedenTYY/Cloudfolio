@@ -1,30 +1,5 @@
 [
-  {
-    "ParameterKey": "EnvironmentName",
-    "ParameterValue": "dev"
-  },
-  {
-    "ParameterKey": "InstanceType",
-    "ParameterValue": "t3.micro"
-  },
-  {
-    "ParameterKey": "AsgMinSize",
-    "ParameterValue": "2"
-  },
-  {
-    "ParameterKey": "AsgDesiredCapacity",
-    "ParameterValue": "2"
-  },
-  {
-    "ParameterKey": "AsgMaxSize",
-    "ParameterValue": "3"
-  },
-  {
-    "ParameterKey": "InstanceProfileName",
-    "ParameterValue": "LabInstanceProfile"
-  },
-  {
-    "ParameterKey": "HealthCheckPath",
-    "ParameterValue": "/healthz"
-  }
+  { "ParameterKey": "CertificateArn", "ParameterValue": "arn:aws:acm:us-east-1:000000000000:certificate/00000000-0000-0000-0000-000000000000" },
+  { "ParameterKey": "AppVersion", "ParameterValue": "hello" },
+  { "ParameterKey": "RequestsPerTarget", "ParameterValue": "300" }
 ]
