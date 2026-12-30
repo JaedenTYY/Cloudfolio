@@ -77,7 +77,7 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       cfg.ReadTimeout,
 		WriteTimeout:      cfg.WriteTimeout,
-		IdleTimeout:       60 * time.Second,
+		IdleTimeout:       75 * time.Second, // Keep connections open longer than the ALB (60s).
 	}
 
 	errCh := make(chan error, 1)

@@ -58,3 +58,9 @@ func TestDeleteRequiresOriginalVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestInvalidPublicSlug(t *testing.T) {
+	if _, err := (PortfolioService{}).Public(t.Context(), "INVALID"); err != portfolio.ErrMissing {
+		t.Fatalf("expected not found, got %v", err)
+	}
+}

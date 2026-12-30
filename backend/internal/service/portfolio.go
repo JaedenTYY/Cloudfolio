@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/jaedentyy/cloudfolio/backend/internal/portfolio"
@@ -14,6 +15,7 @@ import (
 
 // PortfolioStore defines the persistence boundary for portfolio operations.
 type PortfolioStore interface {
+	cleanupStore
 	Draft(context.Context, string) (portfolio.Draft, error)
 	Public(context.Context, string) (portfolio.Content, error)
 	Save(context.Context, string, portfolio.Draft, []string) error
@@ -114,6 +116,7 @@ func (s PortfolioService) Save(ctx context.Context, user string, v portfolio.Ver
 			return d, portfolio.ErrConflict
 		}
 	}
+	previous := d.Portfolio
 	d.Revision++
 	d.Portfolio = p
 	err = s.Store.Save(ctx, user, d, ids)
@@ -124,7 +127,24 @@ func (s PortfolioService) Save(ctx context.Context, user string, v portfolio.Ver
 		}
 		return current, readErr
 	}
+	if err == nil {
+		prune(ctx, s.Store, user, d, detached(previous, p))
+	}
 	return d, err
+}
+
+func detached(old, next portfolio.Content) []string {
+	var ids []string
+	add := func(id *string) {
+		if id != nil && !uses(next, *id) && !slices.Contains(ids, *id) {
+			ids = append(ids, *id)
+		}
+	}
+	add(old.Profile.ImageID)
+	for _, pr := range old.Projects {
+		add(pr.ImageID)
+	}
+	return ids
 }
 
 // Publish uses a nil slug to withdraw the current snapshot.
@@ -149,13 +169,28 @@ func (s PortfolioService) Publish(ctx context.Context, user string, v portfolio.
 			return d, err
 		}
 	}
-	return d, s.Store.Publish(ctx, user, d, old, ids)
+	var previous portfolio.Content
+	if old != nil {
+		owner, snap, readErr := s.Store.Snapshot(ctx, *old)
+		if readErr != nil && !errors.Is(readErr, portfolio.ErrMissing) {
+			return d, readErr
+		}
+		if readErr == nil && owner != user {
+			return d, portfolio.ErrConflict
+		}
+		previous = snap
+	}
+	err = s.Store.Publish(ctx, user, d, old, ids)
+	if err == nil {
+		prune(ctx, s.Store, user, d, detached(previous, d.Portfolio))
+	}
+	return d, err
 }
 
 // Public returns only the snapshot associated with a slug.
 func (s PortfolioService) Public(ctx context.Context, slug string) (portfolio.Content, error) {
 	if !validSlug(slug) {
-		return portfolio.Content{}, portfolio.ErrInvalid
+		return portfolio.Content{}, portfolio.ErrMissing
 	}
 	return s.Store.Public(ctx, slug)
 }

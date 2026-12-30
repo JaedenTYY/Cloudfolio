@@ -146,8 +146,9 @@ sequenceDiagram
     participant S3 as Private S3
     Owner->>Go: POST /api/v1/images
     Go->>DB: Validate session and CSRF token
+    Go->>DB: Reserve an upload slot and pending metadata
     Go->>S3: Store validated, re-encoded image
-    Go->>DB: Save ownership and metadata
+    Go->>DB: Mark the upload ready
     Go-->>Owner: 201 with image ID
     Owner->>Go: PUT /api/v1/portfolio
     Go->>DB: Save draft if revision matches
@@ -413,4 +414,4 @@ make build-linux
    make build
    ```
 5. **Security:** Never commit `.env` files, AWS access keys, session tokens, `.pem` keys, or private bucket URLs.
-6. **Code Review:** Every PR to `main` must pass GitHub Actions CI (`Backend`, `Frontend`, and `Embedded Binary Smoke Test`) and receive a teammate review.
+6. **Code review.** Follow [the project workflow](AGENTS.md#7-project-wide-collaboration-workflow). Codex implements, Claude Code reviews, Codex verifies, then GitHub CI runs. Merge only after all checks and required approvals pass.
