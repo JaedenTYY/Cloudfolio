@@ -128,12 +128,14 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      - name: Build single binary with embedded frontend
-        run: make build
+      - name: Package stamped Linux release with embedded frontend
+        run: scripts/release.sh "ci-$GITHUB_SHA"
 
       - name: Smoke test /healthz and embedded SPA
         run: |
-          APP_ENV=production PORT=18080 ./bin/cloudfolio &
+          version="ci-$GITHUB_SHA"
+          bundle="bin/releases/$version"
+          APP_ENV=production PORT=18080 "$bundle/portfolio" &
           SERVER_PID=$!
           trap "kill $SERVER_PID || true" EXIT
 
@@ -144,7 +146,10 @@ jobs:
             sleep 0.25
           done
 
-          curl -fsS http://127.0.0.1:18080/healthz | grep -q '"status":"ok"'
-          curl -fsS http://127.0.0.1:18080/ | grep -q 'CloudFolio'
+          python3 -B -m unittest discover -s scripts
+          python3 "$bundle/verify.py" http://127.0.0.1:18080 "$version"
+          if python3 "$bundle/verify.py" http://127.0.0.1:18080 local 2>"$RUNNER_TEMP/stale.log"; then exit 1; fi
+          grep -Fx 'Verification failed: unexpected release' "$RUNNER_TEMP/stale.log"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/assets/missing.js)" = 404
           test "$(curl -sS -o "$RUNNER_TEMP/missing.json" -w '%{http_code}' http://127.0.0.1:18080/api/missing)" = 404
           grep -q '"error":"not found"' "$RUNNER_TEMP/missing.json"

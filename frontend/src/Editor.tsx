@@ -9,6 +9,7 @@ import {
   type Session,
   type Version,
 } from "./lib/api";
+import { draftProblem, publicLink, validSlug } from "./lib/portfolio";
 import { Book, Brand } from "./Book";
 import { Login } from "./Login";
 import Resume from "./Resume";
@@ -113,6 +114,8 @@ export default function Editor({
     }
   }, [p, session]);
   const dirty = p !== (draft?.portfolio ?? blank);
+  const problem = dirty ? draftProblem(p) : "";
+  const addressValid = validSlug(slug);
   const version: Version = draft
     ? { revision: draft.revision, draftId: draft.draftId }
     : { revision: 0 };
@@ -266,7 +269,7 @@ export default function Editor({
           </button>
           <button
             className="primary"
-            disabled={busy || !dirty || !loaded || !!pending}
+            disabled={busy || !dirty || !loaded || !!pending || !!problem}
             onClick={save}
           >
             {busy ? "Working…" : "Save draft"}
@@ -348,6 +351,15 @@ export default function Editor({
             {notice}
           </p>
         )}
+        {problem && (
+          <p
+            id="draft-error"
+            role="status"
+            className="mb-4 rounded-xl bg-amber-50 p-4 text-amber-950"
+          >
+            {problem}
+          </p>
+        )}
         {!loaded && !error && <p>Loading draft…</p>}
         {loaded && !pending && (
           <div className="grid gap-10 lg:grid-cols-[minmax(330px,2fr)_minmax(0,3fr)]">
@@ -380,6 +392,13 @@ export default function Editor({
                     <label>
                       Display name
                       <input
+                        required
+                        aria-invalid={dirty && !p.profile.displayName.trim()}
+                        aria-describedby={
+                          dirty && !p.profile.displayName.trim()
+                            ? "draft-error"
+                            : undefined
+                        }
                         value={p.profile.displayName}
                         onChange={(e) =>
                           setP({
@@ -447,6 +466,11 @@ export default function Editor({
                         </span>
                       </summary>
                       {rows.map((row, i) => {
+                        const badURL =
+                          "url" in row &&
+                          (k === "links" || !!row.url) &&
+                          !publicLink(row.url);
+                        const hint = k + "-url-" + i;
                         const update = (name: string, v: string | null) =>
                           setP({
                             ...p,
@@ -472,6 +496,13 @@ export default function Editor({
                                 <label className="capitalize" key={name}>
                                   {name === "url" ? "URL" : name}
                                   <input
+                                    type={name === "url" ? "url" : "text"}
+                                    aria-invalid={name === "url" && badURL}
+                                    aria-describedby={
+                                      name === "url" && badURL
+                                        ? hint
+                                        : undefined
+                                    }
                                     className="normal-case"
                                     value={val ?? ""}
                                     onChange={(e) =>
@@ -480,6 +511,12 @@ export default function Editor({
                                   />
                                 </label>
                               ),
+                            )}
+                            {badURL && (
+                              <p id={hint} className="text-sm text-red-800">
+                                Use a full address like https://example.org
+                                without login details.
+                              </p>
                             )}
                             <button
                               className="action justify-self-start"
@@ -517,31 +554,59 @@ export default function Editor({
               <section className="mt-5 grid gap-4 rounded-2xl bg-[#e0ebde] p-6">
                 <h2 className="font-serif text-2xl">Share your work</h2>
                 {draft?.publishedSlug && (
-                  <a
-                    className="action break-all"
-                    target="_blank"
-                    rel="noreferrer"
-                    href={"/p/" + draft.publishedSlug}
-                  >
-                    View /p/{draft.publishedSlug} ↗
-                  </a>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <a
+                      className="action break-all"
+                      target="_blank"
+                      rel="noreferrer"
+                      href={"/p/" + draft.publishedSlug}
+                    >
+                      View /p/{draft.publishedSlug} ↗
+                    </a>
+                    <button
+                      className="secondary"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(
+                            location.origin + "/p/" + draft.publishedSlug,
+                          );
+                          setNotice("Live link copied.");
+                        } catch {
+                          setNotice(
+                            "Copy the address from the live link above.",
+                          );
+                        }
+                      }}
+                    >
+                      Copy live link
+                    </button>
+                  </div>
                 )}
                 <label>
                   Public address
                   <input
                     placeholder="your-name"
+                    aria-invalid={!!slug && !addressValid}
+                    aria-describedby="slug-hint"
                     value={slug}
                     onChange={(e) => setSlug(e.target.value)}
                   />
                 </label>
-                <p className="text-sm">
-                  {dirty
-                    ? "Save your draft before publishing."
-                    : "3–40 lowercase letters, digits or single hyphens."}
+                <p
+                  id="slug-hint"
+                  className={
+                    slug && !addressValid ? "text-sm text-red-800" : "text-sm"
+                  }
+                >
+                  {slug && !addressValid
+                    ? "Use 3–40 lowercase letters or digits with single hyphens between words."
+                    : dirty
+                      ? "Save your draft before publishing."
+                      : "3–40 lowercase letters, digits or single hyphens."}
                 </p>
                 <button
                   className="primary"
-                  disabled={!draft || dirty || !slug}
+                  disabled={!draft || dirty || !addressValid}
                   onClick={() => publish(true)}
                 >
                   {draft?.publishedSlug ? "Update live page" : "Publish"}

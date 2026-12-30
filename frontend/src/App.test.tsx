@@ -271,3 +271,74 @@ it("keeps the preview and offers printing if PDF generation fails", async () => 
     screen.getByRole("article", { name: "Résumé preview" }),
   ).toHaveTextContent("Ada");
 });
+
+it("identifies the field preventing a save or publication before sending a request", async () => {
+  const mock = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(user))
+    .mockResolvedValueOnce(json(draft));
+  render(<App />);
+  const address = await screen.findByLabelText("Public address");
+  fireEvent.change(address, { target: { value: "bad--address" } });
+  expect(address).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByText("Publish")).toBeDisabled();
+  const name = screen.getByLabelText("Display name");
+  fireEvent.change(name, { target: { value: " " } });
+  expect(name).toHaveAccessibleDescription("Enter a display name in Profile.");
+  const save = screen.getByText("Save draft");
+  expect(save).toBeDisabled();
+  fireEvent.change(name, { target: { value: "Maya" } });
+  fireEvent.click(screen.getByText("+ Add project"));
+  expect(save).toBeEnabled();
+  const url = screen.getByLabelText("URL");
+  for (const value of [
+    "javascript:bad",
+    "https://name@example.org",
+    "https://",
+  ]) {
+    fireEvent.change(url, { target: { value } });
+    expect(url).toHaveAttribute("aria-invalid", "true");
+    expect(save).toBeDisabled();
+  }
+  fireEvent.change(url, { target: { value: "https://example.org/project" } });
+  expect(save).toBeEnabled();
+  fireEvent.click(screen.getByText("+ Add link"));
+  expect(screen.getByText(/address for link 1/)).toBeInTheDocument();
+  expect(save).toBeDisabled();
+  expect(mock).toHaveBeenCalledTimes(2);
+});
+
+it("shares only the published slug while its replacement is being typed", async () => {
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(user))
+    .mockResolvedValueOnce(json({ ...draft, publishedSlug: "original" }));
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  try {
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText("Public address"), {
+      target: { value: "replacement" },
+    });
+    fireEvent.click(screen.getByText("Copy live link"));
+    await screen.findByText("Live link copied.");
+    expect(writeText).toHaveBeenCalledWith(location.origin + "/p/original");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("replaces a failed public image without requesting a private image", async () => {
+  history.replaceState(null, "", "/p/ada");
+  const mock = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      json({ ...p, profile: { ...p.profile, imageId: "img1" } }),
+    );
+  render(<App />);
+  const image = await screen.findByAltText("");
+  expect(image).toHaveAttribute("src", "/api/v1/public/ada/images/img1");
+  fireEvent.error(image);
+  expect(screen.getByText("Image unavailable")).toBeInTheDocument();
+  expect(screen.getByText("Ada")).toBeInTheDocument();
+  expect(mock).toHaveBeenCalledTimes(1);
+});

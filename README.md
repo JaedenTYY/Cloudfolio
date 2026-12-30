@@ -129,8 +129,8 @@ flowchart LR
 | --- | --- | --- | --- |
 | `GET /healthz` | `HealthHandler` | Dynamic (`200 OK` JSON) | Used by AWS ALB target group health checks |
 | `/api/v1/*` | Domain Gin handlers | JSON or image bytes | Unknown `/api/*` paths always return JSON `404`, never HTML |
-| `/assets/*` | Embedded `dist/assets/` | `public, max-age=31536000, immutable` | Content-hashed Vite JS/CSS bundles |
-| `/*` (non-API `GET`/`HEAD`) | Embedded `dist/index.html` | `no-cache` | Enables React client-side routes (e.g., `/dashboard`, `/editor/:id`, `/p/:slug`) |
+| `/assets/*` | Embedded `dist/assets/` | `public, max-age=31536000, immutable` | Existing hashed JS/CSS only. Missing assets return 404 with no-store. |
+| `/*` (non-API `GET`/`HEAD`) | Embedded `dist/index.html` | `no-cache` | Enables React client-side routes such as `/status` and `/p/:slug` |
 
 ---
 
@@ -178,7 +178,7 @@ flowchart LR
         FE["frontend/ (React + TS + Tailwind)"] -->|"npm run build"| Dist["frontend/dist/"]
         Dist -->|"sync-frontend"| EmbedDir["backend/internal/web/dist/"]
         EmbedDir -->|"go:embed + go build"| Bin["Single Binary (bin/cloudfolio-linux-amd64)"]
-        Bin -->|"GitHub Actions CI"| Smoke["Smoke Test (/healthz 200 + SPA HTML + API 404)"]
+        Bin -->|"GitHub Actions CI"| Smoke["Release, health, HTML, JS, CSS and 404 checks"]
     end
 ```
 
@@ -290,6 +290,10 @@ The [launcher](scripts/run-local.sh) installs Moto in `bin/local-moto`, download
 **Stop with Ctrl+C in the same terminal. This clears all demo accounts, drafts, published pages and images.** To start again, run `./scripts/run-local.sh` from the repository root. Run `make setup` again if dependencies change.
 
 If startup fails, check that Docker is running and ports `18080` (app), `18000` (DynamoDB) and `18091` (Moto) are free. If the app is already running, check [its health endpoint](http://127.0.0.1:18080/healthz) for `"status":"ok"`. Stop the demo before following the manual DynamoDB instructions below.
+
+### Verify the running build
+
+From a second terminal, run `python3 scripts/verify.py http://127.0.0.1:18080 local` to check the release, Go health, HTML and referenced JS and CSS. Add `--slug your-published-address` to check a public test portfolio. A Linux release built with `scripts/release.sh` reports its version instead of `local`. See the [lab verification record](docs/lab-evidence.md) for the team’s measurements and recovery drill.
 
 ### Export a private résumé (optional extension)
 

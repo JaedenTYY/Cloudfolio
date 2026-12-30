@@ -1,6 +1,7 @@
 .PHONY: help setup dev dev-backend dev-frontend build build-frontend sync-frontend build-backend build-linux lint lint-backend lint-frontend fmt test test-backend test-frontend clean
 
 BINARY_NAME := cloudfolio
+RELEASE_NAME := local
 BIN_DIR := bin
 BACKEND_DIR := backend
 FRONTEND_DIR := frontend
@@ -41,7 +42,7 @@ build: build-frontend sync-frontend build-backend ## Build full production binar
 
 build-linux: build-frontend sync-frontend ## Cross-compile Linux amd64 binary for AWS EC2 t3.micro
 	@mkdir -p $(BIN_DIR)
-	cd $(BACKEND_DIR) && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../$(BIN_DIR)/$(BINARY_NAME)-linux-amd64 ./cmd/server
+	cd $(BACKEND_DIR) && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X github.com/jaedentyy/cloudfolio/backend/internal/server.release=$(RELEASE_NAME)" -o ../$(BIN_DIR)/$(BINARY_NAME)-linux-amd64 ./cmd/server
 
 lint: lint-backend lint-frontend ## Run all backend and frontend linters and checks
 

@@ -53,6 +53,13 @@ func spaFallbackHandler(distFS fs.FS) gin.HandlerFunc {
 			}
 		}
 
+		// Hashed chunks from another release must never fall back to HTML.
+		if relPath == "assets" || strings.HasPrefix(relPath, "assets/") {
+			c.Header("Cache-Control", "no-store")
+			c.Status(http.StatusNotFound)
+			return
+		}
+
 		indexHTML, err := fs.ReadFile(distFS, "index.html")
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load frontend entrypoint"})
