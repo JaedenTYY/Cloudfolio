@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { publicLink } from "./lib/portfolio";
 import { imagePath, type Content } from "./lib/api";
 
 export function Brand() {
@@ -62,8 +64,26 @@ export function Landscape() {
     </svg>
   );
 }
-function link(url: string) {
-  return /^https?:\/\//i.test(url) ? url : undefined;
+function Photo({
+  src,
+  alt,
+  className,
+}: {
+  src: string;
+  alt: string;
+  className: string;
+}) {
+  const [failed, setFailed] = useState("");
+  return failed === src ? (
+    <p className="my-4 text-sm">Image unavailable</p>
+  ) : (
+    <img
+      src={src}
+      alt={alt}
+      className={className}
+      onError={() => setFailed(src)}
+    />
+  );
 }
 export function Book({ p, slug }: { p: Content; slug?: string }) {
   const { displayName, headline, imageId } = p.profile;
@@ -74,7 +94,7 @@ export function Book({ p, slug }: { p: Content; slug?: string }) {
       </div>
       <div className="px-[8%] pb-14">
         {imageId && (
-          <img
+          <Photo
             className="-mt-14 relative mb-6 size-28 rounded-full border-4 border-[#fffdf7] object-cover"
             src={imagePath(imageId, slug)}
             alt=""
@@ -103,15 +123,15 @@ export function Book({ p, slug }: { p: Content; slug?: string }) {
             {p.projects.map((x, i) => (
               <div key={i} className="mt-6">
                 {x.imageId && (
-                  <img
+                  <Photo
                     src={imagePath(x.imageId, slug)}
                     className="mb-4 w-full rounded-lg"
                     alt={x.title}
                   />
                 )}
-                <a href={link(x.url)} className="text-lg font-semibold">
+                <a href={publicLink(x.url)} className="text-lg font-semibold">
                   {x.title}
-                  {link(x.url) && " ↗"}
+                  {publicLink(x.url) && " ↗"}
                 </a>
                 <p className="whitespace-pre-wrap">{x.description}</p>
               </div>
@@ -146,7 +166,7 @@ export function Book({ p, slug }: { p: Content; slug?: string }) {
         )}
         <footer className="mt-8 flex flex-wrap gap-5">
           {p.links.map((x, i) => (
-            <a key={i} className="action" href={link(x.url)}>
+            <a key={i} className="action" href={publicLink(x.url)}>
               {x.label || x.url} ↗
             </a>
           ))}

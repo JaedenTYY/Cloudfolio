@@ -41,6 +41,14 @@ func TestPortfolioValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.Links[0].URL = "https://example.org"
+	p.Projects = []portfolio.Project{{Title: &text, Description: &text, URL: new("javascript:alert(1)")}}
+	if _, err = checkContent(p); err != portfolio.ErrInvalid {
+		t.Fatalf("unsafe project URL: got %v", err)
+	}
+	p.Projects[0].URL = &text
+	if _, err = checkContent(p); err != nil {
+		t.Fatalf("optional project URL: %v", err)
+	}
 	p.Bio = new(strings.Repeat("a", 100000))
 	if _, err = checkContent(p); err != portfolio.ErrLarge {
 		t.Fatal(err)

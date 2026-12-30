@@ -36,13 +36,14 @@ The templates reject other regions. Table and bucket replacement or stack deleti
 
 ### Offline verification
 
-Run from the repository root. Docker and Go are sufficient for local database tests. Template validation requires cfn-lint. A local release needs Node dependencies installed by make setup.
+Run from the repository root. Docker and Go are sufficient for local database tests. Template validation requires cfn-lint. A local release needs Node dependencies installed by make setup. Use Python 3 for verification and AWS CLI for the read-only lab commands. Only run lab commands in the agreed account and window.
 
 ```bash
 cfn-lint -r us-east-1 -t infra/*.yaml
 for f in scripts/*.sh; do bash -n "$f" || exit 1; done
 scripts/release.sh v1-local
 file bin/releases/v1-local/portfolio
+python3 -B -m unittest discover -s scripts
 ```
 
 ### Initial lab session
@@ -58,19 +59,22 @@ aws cloudformation deploy --stack-name portfolio-data --template-file infra/data
 scripts/up.sh "${DOMAIN:?Set the certificate domain}" hello
 ```
 
-Confirm the SNS subscription email. Point the application CNAME at the output ALB hostname with DNS-only routing. Check HTTP redirects to HTTPS, two healthy targets in distinct zones, and the hello page before releasing. The hello stack is temporary and contains no account routes.
+Confirm the SNS subscription email. Run `python3 -B scripts/lab.py data` after the data stack settles to check table keys, billing, TTL, bucket public blocks, versioning, default encryption and log retention. Point the application CNAME at the output ALB hostname with DNS-only routing. Check HTTP redirects to HTTPS, two healthy targets in distinct zones, and the hello page before releasing. The hello stack is temporary and contains no account routes.
 
 ### Release and rollback
 
 Before each major deployment and assessment demonstration, create an on-demand backup of portfolio-app in the selected lab. Wait for AVAILABLE. Save the backup time and identifier privately. Do not proceed on a failed backup. Record the session start and end credit, elapsed hours and any retained backup costs.
 
-Use a clean git checkout and a new version for each upload. Run npm ci in frontend first. The upload uses conditional writes. If it fails partway, choose another version. startup.sh downloads and verifies the Linux amd64 binary, runs it under a dedicated system user and starts CloudWatch Agent. Inspect /var/log/cloud-init-output.log and journalctl -u portfolio on boot failure. The ALB terminates TLS, so secure cookies are forced by APP_ENV=production.
+Use a clean git checkout and a new version for each upload. The labels hello and local are reserved. Run npm ci in frontend first. The upload uses conditional writes. If it fails partway, choose another version. Each release includes the Linux amd64 binary, a standard-library Python verifier, checksums for both and the startup script. The binary returns its build label in X-Release. Startup verifies the files, runs Go under a dedicated system user, starts CloudWatch Agent and checks the local release and frontend assets. A failure prevents a successful CloudFormation signal. The ALB still checks only process readiness.
+
+During replacement a request for a new asset can reach an old target. Missing assets return an uncached 404. The browser retries initial scripts and styles at most twice, then offers a reload if React has not loaded. This reduces the risk of a blank page. Wait for a complete rollout before assessment. The old hello page cannot serve React at all. Inspect /var/log/cloud-init-output.log and journalctl -u portfolio on boot failure. The ALB terminates TLS, so secure cookies are forced by APP_ENV=production.
 
 ```bash
 version="v$(git rev-parse --short HEAD)"
 scripts/release.sh "$version" --upload
 scripts/up.sh "$DOMAIN" "$version"
-curl -fsSi "https://$DOMAIN/healthz"
+python3 scripts/verify.py "https://$DOMAIN" "$version"
+python3 -B scripts/lab.py targets 2
 aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names portfolio-asg \
   --query 'AutoScalingGroups[0].Instances[].[InstanceId,AvailabilityZone,HealthStatus,LifecycleState]'
 ```
@@ -79,7 +83,7 @@ Wait for both targets to pass ALB health checks and verify the new launch templa
 
 Verify the hello deployment first. Check stack events for both signals, confirm LabRole can describe target health and check /var/log/cloud-init-output.log if bootstrap fails. The helper uses stack membership. If helper installation fails, the fallback attempts a failure signal with the instance profile. Missing permissions can force a timeout. Do not expand lab permissions to bypass a failure.
 
-Test login, save, publish and a private-window visit. For rollback run scripts/up.sh with the previous uploaded version and repeat the same checks. Keep evidence of the versions and timings.
+Test login, save, publish and a private-window visit. For rollback run scripts/up.sh with the previous uploaded version and repeat the same checks. Verify the expected release from both instances using Session Manager and `python3 /opt/portfolio/verify.py http://127.0.0.1:8080 "$version"` with the release name set on each host. For a rollback use the previous label. Older releases built before #37 lack this script and header. For those, check the instance version tags, local binary checksum against the previous release, /healthz and a real browser visit. Keep evidence of versions and timings.
 
 ### Session end
 

@@ -12,6 +12,9 @@ import (
 	"github.com/jaedentyy/cloudfolio/backend/internal/handler"
 )
 
+// Set by the release build so a stale binary cannot report the desired version.
+var release = "local"
+
 // Dependencies groups HTTP handlers and static assets needed to construct the router.
 type Dependencies struct {
 	Config        config.Config
@@ -50,6 +53,7 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"code": "internal_error", "error": "Request failed."})
 	}))
 	router.Use(SecurityHeaders())
+	router.Use(func(c *gin.Context) { c.Header("X-Release", release) })
 	if id := deps.Config.InstanceID; id != "" {
 		router.Use(func(c *gin.Context) { c.Header("X-Served-By", id) })
 	}

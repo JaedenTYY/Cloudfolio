@@ -4,9 +4,48 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CloudFolio</title>
+    <script>
+      // During a rolling deployment another target can still have the old build.
+      window.addEventListener(
+        "error",
+        ({ target }) => {
+          const script = target instanceof HTMLScriptElement;
+          if (
+            script
+              ? target.type !== "module"
+              : !(
+                  target instanceof HTMLLinkElement &&
+                  target.rel === "stylesheet"
+                )
+          )
+            return;
+          const url = new URL(script ? target.src : target.href);
+          if (
+            url.origin !== location.origin ||
+            !url.pathname.startsWith("/assets/")
+          )
+            return;
+          const attempt = Number(url.searchParams.get("retry"));
+          if (attempt !== 0 && attempt !== 1) return;
+          url.searchParams.set("retry", String(attempt + 1));
+          const retry = document.createElement(script ? "script" : "link");
+          if (script) {
+            retry.type = "module";
+            retry.src = url.href;
+          } else {
+            retry.rel = target.rel;
+            retry.href = url.href;
+          }
+          target.replaceWith(retry);
+        },
+        true,
+      );
+    </script>
   </head>
   <body class="bg-stone-50 text-stone-900 antialiased">
-    <div id="root"></div>
+    <div id="root">
+      Opening CloudFolio… <a href="">Reload if the page doesn’t open</a>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

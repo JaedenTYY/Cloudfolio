@@ -52,6 +52,9 @@ func TestRouterHealthz(t *testing.T) {
 	if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
 		t.Errorf("X-Content-Type-Options = %q, want %q", got, "nosniff")
 	}
+	if got := rec.Header().Get("X-Release"); got != "local" {
+		t.Errorf("X-Release = %q, want local", got)
+	}
 
 	var payload service.HealthStatus
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
@@ -81,7 +84,7 @@ func TestRouterServesEmbeddedSPAAndAssets(t *testing.T) {
 	}
 
 	// Client-side SPA route falls back to index.html
-	spaReq := httptest.NewRequest(http.MethodGet, "/u/student-demo", nil)
+	spaReq := httptest.NewRequest(http.MethodGet, "/p/student-demo", nil)
 	spaRec := httptest.NewRecorder()
 	router.ServeHTTP(spaRec, spaReq)
 	if spaRec.Code != http.StatusOK {
@@ -100,6 +103,16 @@ func TestRouterServesEmbeddedSPAAndAssets(t *testing.T) {
 	}
 	if got := assetRec.Header().Get("Cache-Control"); !strings.Contains(got, "immutable") {
 		t.Errorf("asset Cache-Control = %q, expected immutable", got)
+	}
+
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		for _, path := range []string{"/assets", "/assets/missing.js?v=1", "/assets/missing.css"} {
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+			if rec.Code != http.StatusNotFound || strings.Contains(rec.Header().Get("Content-Type"), "text/html") || rec.Header().Get("Cache-Control") != "no-store" {
+				t.Errorf("%s %s returned %d %v %q", method, path, rec.Code, rec.Header(), rec.Body.String())
+			}
+		}
 	}
 
 	// Unknown /api/* route returns 404 JSON rather than index.html

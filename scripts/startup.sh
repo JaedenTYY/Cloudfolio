@@ -15,6 +15,7 @@ chown portfolio:portfolio /var/log/portfolio
 # 3. Download the app
 cd /opt/portfolio
 aws s3 cp "s3://$BUCKET/releases/$VERSION/portfolio" portfolio --region "$REGION"
+aws s3 cp "s3://$BUCKET/releases/$VERSION/verify.py" verify.py --region "$REGION"
 aws s3 cp "s3://$BUCKET/releases/$VERSION/SHA256SUMS" SHA256SUMS --region "$REGION"
 sha256sum --check SHA256SUMS
 chmod 755 /opt/portfolio/portfolio
@@ -56,7 +57,7 @@ systemctl daemon-reload
 systemctl enable portfolio
 systemctl restart portfolio
 
-# 6. Send the log file to CloudWatch (after the app, so a problem here never blocks the app)
+# 6. Send the log file to CloudWatch
 dnf install -y amazon-cloudwatch-agent
 cat > /opt/portfolio/cwagent.json <<'EOF'
 {
@@ -76,3 +77,13 @@ cat > /opt/portfolio/cwagent.json <<'EOF'
 }
 EOF
 /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c file:/opt/portfolio/cwagent.json
+
+# 7. Fail the rollout if this instance cannot serve the expected UI.
+for attempt in {1..20}; do
+  if curl -fs --max-time 2 http://127.0.0.1:8080/healthz >/dev/null; then break; fi
+  sleep 1
+done
+if ! python3 verify.py http://127.0.0.1:8080 "$VERSION"; then
+  echo '{"level":"ERROR","msg":"startup release verification failed"}' >> /var/log/portfolio/app.log
+  exit 1
+fi
