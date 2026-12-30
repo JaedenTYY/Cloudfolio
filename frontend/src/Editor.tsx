@@ -11,6 +11,7 @@ import {
 } from "./lib/api";
 import { Book, Brand } from "./Book";
 import { Login } from "./Login";
+import Resume from "./Resume";
 
 const blank: Content = {
   profile: { displayName: "", headline: "", imageId: null },
@@ -88,6 +89,7 @@ export default function Editor({
   const [resume, setResume] = useState(false);
   const [pending, setPending] = useState<Version>();
   const [preview, setPreview] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [skills, setSkills] = useState("");
   const [reload, setReload] = useState(0);
   const staged = useRef(new Set<string>());
@@ -250,6 +252,7 @@ export default function Editor({
       onSession(null);
     });
   }
+  if (exporting) return <Resume p={p} onBack={() => setExporting(false)} />;
   return (
     <main>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-white px-[5%] py-4">
@@ -504,6 +507,13 @@ export default function Editor({
                   );
                 })}
               </div>
+              <button
+                className="secondary mt-5 w-full"
+                disabled={!p.profile.displayName.trim()}
+                onClick={() => setExporting(true)}
+              >
+                Create résumé PDF
+              </button>
               <section className="mt-5 grid gap-4 rounded-2xl bg-[#e0ebde] p-6">
                 <h2 className="font-serif text-2xl">Share your work</h2>
                 {draft?.publishedSlug && (

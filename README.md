@@ -291,6 +291,15 @@ The [launcher](scripts/run-local.sh) installs Moto in `bin/local-moto`, download
 
 If startup fails, check that Docker is running and ports `18080` (app), `18000` (DynamoDB) and `18091` (Moto) are free. If the app is already running, check [its health endpoint](http://127.0.0.1:18080/healthz) for `"status":"ok"`. Stop the demo before following the manual DynamoDB instructions below.
 
+### Export a private résumé (optional extension)
+
+1. In the editor, enter your display name and at least one section. Choose **Create résumé PDF** above **Share your work**. The preview includes unsaved edits.
+2. Select the sections to include. Links start off. Project URLs travel with their projects. Type any contact details you want in the PDF. The account email is never inserted automatically.
+3. Select **Download PDF** to save `resume.pdf` locally. If a character needs a different font or generation fails, choose **Print to PDF**, select **Save as PDF** and turn off browser headers and footers.
+4. Check page breaks and copy the text into a plain text editor to verify names, dates and reading order. With Poppler installed, run `pdftotext resume.pdf -`. Different screening tools can parse the same PDF differently.
+
+The résumé uses a single column and selectable text. Photos are omitted. Returning to the editor clears the contact line and section choices. Exporting does not save or publish the portfolio.
+
 ## Manual development setup
 
 Use this alternative when you need the Vite development server or want to run the Go API separately. Run `make setup` once from the repository root. The commands below don't start the Moto image emulator.
