@@ -30,6 +30,7 @@ func TestAccountAndImageLocal(t *testing.T) {
 		t.Skip("requires DynamoDB Local")
 	}
 	t.Setenv("FAKE_LOGIN", "false")
+	t.Setenv("COOKIE_SECURE", "true")
 	t.Setenv("S3_BUCKET_NAME", "test-images")
 	cfg, err := config.Load()
 	if err != nil {
@@ -104,8 +105,8 @@ func TestAccountAndImageLocal(t *testing.T) {
 				t.Fatal("login did not clear the pre-auth cookie")
 			}
 			c := responseCookies[0]
-			if !c.HttpOnly || c.SameSite != http.SameSiteLaxMode {
-				t.Fatal("cookie flags")
+			if !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.MaxAge != 3600 || strings.Count(c.Value, ".") != 2 {
+				t.Fatal("expected one-hour JWT cookie with secure flags")
 			}
 			cookie = c.Name + "=" + c.Value
 		}
@@ -118,13 +119,26 @@ func TestAccountAndImageLocal(t *testing.T) {
 		return out
 	}
 	auth := `{"email":"` + rand.Text() + `@example.org","password":"` + rand.Text() + `"}`
+	if call("POST", "register", `{"email":"test@example.com","password":"Password12345678"}`, 400)["code"] != "weak_password" {
+		t.Fatal("expected weak_password from direct registration")
+	}
 	call("POST", "register", auth, 201)
 	call("POST", "register", auth, 409)
 	call("POST", "login", auth, 200)
 	first := cookie
-	csrf = call("POST", "login", auth, 200)["csrfToken"].(string)
+	login := call("POST", "login", auth, 200)
+	csrf = login["csrfToken"].(string)
 	second := cookie
-	call("GET", "me", "", 200)
+	cookie += "x"
+	call("GET", "me", "", 401)
+	cookie = second
+	me := call("GET", "me", "", 200)
+	if remaining := me["expiresIn"].(float64); remaining <= 0 || remaining > login["expiresIn"].(float64) || login["expiresIn"].(float64) > 3600 {
+		t.Fatal("reading /me should report remaining time without renewing the session")
+	}
+	if login["expiresAt"] != me["expiresAt"] || int64(me["expiresAt"].(float64)) <= time.Now().Unix() {
+		t.Fatal("login and /me must report the same future deadline")
+	}
 	call("POST", "images", strings.Repeat("x", 2<<20+1), 413)
 	id := call("POST", "images", img.String(), 201)["imageId"].(string)
 	call("GET", "images/"+id, "", 200)

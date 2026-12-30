@@ -73,6 +73,12 @@ function Upload({
   );
 }
 
+// Anchor the server's remaining time to the device clock once per sign-in.
+function localDeadline(session: Session) {
+  if (session.expiresIn !== undefined)
+    return Date.now() + session.expiresIn * 1000;
+}
+
 export default function Editor({
   session,
   onSession,
@@ -88,12 +94,28 @@ export default function Editor({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [resume, setResume] = useState(false);
+  const [deadline, setDeadline] = useState(() => localDeadline(session));
   const [pending, setPending] = useState<Version>();
   const [preview, setPreview] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [skills, setSkills] = useState("");
   const [reload, setReload] = useState(0);
   const staged = useRef(new Set<string>());
+  useEffect(() => {
+    if (deadline === undefined) return;
+    const check = () => {
+      if (Date.now() >= deadline) setResume(true);
+    };
+    const timer = window.setTimeout(
+      () => setResume(true),
+      Math.max(0, deadline - Date.now()),
+    );
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [deadline]);
   useEffect(() => {
     // Discard only uploads from this editor that were never saved.
     for (const id of staged.current) {
@@ -255,7 +277,36 @@ export default function Editor({
       onSession(null);
     });
   }
-  if (exporting) return <Resume p={p} onBack={() => setExporting(false)} />;
+  if (resume || exporting)
+    return (
+      <>
+        {resume && (
+          <main className="grid min-h-svh place-items-center bg-[#fcfbf6] p-6">
+            <Login
+              resume={session}
+              onCancel={() => {
+                if (
+                  (!dirty && !exporting) ||
+                  confirm("Discard unsaved edits and return to sign in?")
+                )
+                  onSession(null);
+              }}
+              onLogin={(s) => {
+                onSession(s);
+                setDeadline(localDeadline(s));
+                setResume(false);
+                if (!loaded) setReload((x) => x + 1);
+              }}
+            />
+          </main>
+        )}
+        {exporting && (
+          <div hidden={resume}>
+            <Resume p={p} onBack={() => setExporting(false)} />
+          </div>
+        )}
+      </>
+    );
   return (
     <main>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-white px-[5%] py-4">
@@ -283,6 +334,15 @@ export default function Editor({
             </summary>
             <div className="absolute right-0 z-20 mt-2 grid w-60 gap-4 rounded-xl bg-white p-5 text-sm shadow-xl">
               <span className="truncate">{session.email}</span>
+              {deadline !== undefined && (
+                <span>
+                  Session ends at{" "}
+                  {new Date(deadline).toLocaleTimeString([], {
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}
+                </span>
+              )}
               <button
                 className="secondary"
                 disabled={busy}
@@ -301,20 +361,6 @@ export default function Editor({
           </details>
         </div>
       </header>
-      {resume && (
-        <div className="fixed inset-0 z-30 grid place-items-center bg-white p-6">
-          <Login
-            email={session.email}
-            onLogin={(s) => {
-              if (s.userId === session.userId) {
-                onSession(s);
-                setResume(false);
-                if (!loaded) setReload((x) => x + 1);
-              }
-            }}
-          />
-        </div>
-      )}
       <div className="mx-auto max-w-[1450px] px-[5%] py-7">
         {error && (
           <div

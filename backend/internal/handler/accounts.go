@@ -56,6 +56,10 @@ func (h Accounts) Credentials(c *gin.Context) {
 	register := c.FullPath() == "/api/v1/register"
 	user, token, err := h.Service.Credentials(ctx, input.Email, input.Password, register)
 	switch err {
+	case portfolio.ErrInvalid:
+		c.JSON(400, gin.H{"code": "invalid_input", "error": "Enter a valid email and password."})
+	case service.ErrWeakPassword:
+		c.JSON(400, gin.H{"code": "weak_password", "error": "Use at least 15 characters. Avoid your email, common passwords and repeated patterns. Maximum 256 bytes."})
 	case repository.ErrEmail:
 		c.JSON(409, gin.H{"code": "email_taken", "error": "Email already registered."})
 	case service.ErrCredentials:
@@ -65,7 +69,7 @@ func (h Accounts) Credentials(c *gin.Context) {
 			c.JSON(201, user)
 			return
 		}
-		h.cookie(c, token, 86400)
+		h.cookie(c, token, int(service.SessionLifetime/time.Second))
 		http.SetCookie(c.Writer, &http.Cookie{Name: h.preAuthCookie(), Path: "/", Secure: h.Secure, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
 		c.JSON(200, user)
 	default:

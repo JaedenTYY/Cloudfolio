@@ -2,6 +2,8 @@ export interface Session {
   userId: string;
   email: string;
   csrfToken: string;
+  expiresAt?: number; // Unix seconds, omitted by local fake login.
+  expiresIn?: number; // Remaining seconds measured by the server.
 }
 export interface Content {
   profile: { displayName: string; headline: string; imageId: string | null };
