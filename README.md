@@ -16,7 +16,8 @@ Developed for the **CSC3074 Cloud Computing** final group project at **Sunway Un
 - [Architectural Principles & Security](#architectural-principles--security)
 - [AWS Constraints & Cost Guardrails](#aws-constraints--cost-guardrails)
 - [Repository Structure](#repository-structure)
-- [Quickstart](#quickstart)
+- [Quickstart · Run CloudFolio locally](#quickstart)
+- [Manual development setup](#manual-development-setup)
 - [Common Makefile Commands](#common-makefile-commands)
 - [Project Documentation & Task Plan](#project-documentation--task-plan)
 - [Contribution Guidelines](#contribution-guidelines)
@@ -243,7 +244,7 @@ cloudfolio/
 │   ├── app.yaml
 │   └── cloudformation/
 │       └── parameters.example.json
-├── scripts/                   # Release, EC2 startup and stack deployment
+├── scripts/                   # Local demo, release, EC2 startup and stack deployment
 ├── docs/                      # Architecture, tests and report drafts
 │   ├── architecture.md
 │   ├── contract.md
@@ -259,14 +260,41 @@ cloudfolio/
 
 ## Quickstart
 
+The Go server serves the built React app. DynamoDB Local stores accounts and portfolios, and Moto emulates S3 for images. You don't need AWS credentials or an `.env` file.
+
 ### Prerequisites
 
-- **Go** (1.24+ recommended; see `backend/go.mod`)
+- **Go** 1.27.5 or later (see [backend/go.mod](backend/go.mod))
 - **Node.js** (22 LTS recommended) and **npm**
-- **GNU Make**
+- **GNU Make**, **Bash**, **curl** and **OpenSSL**
+- **Docker** and **Python 3.10+** with `venv` and `pip` for the local demo
 - **golangci-lint** v2 (optional locally; enforced in CI)
 
-### 1. Configure Environment Variables
+### First run
+
+Start Docker Desktop or Docker Engine. Open a terminal in the repository root, where the `Makefile` lives. If you cloned the project into `~/Dev/cloudfolio`, run `cd ~/Dev/cloudfolio` first.
+
+```bash
+make setup
+./scripts/run-local.sh
+```
+
+The [launcher](scripts/run-local.sh) installs Moto in `bin/local-moto`, downloads the DynamoDB Local image if needed, builds the app and creates a temporary table and bucket. Keep the terminal open. Use test data on a trusted network because the Go server listens on all interfaces.
+
+1. Open [http://127.0.0.1:18080](http://127.0.0.1:18080). You should see **Welcome back**.
+2. Select **Create account**. Use a test email and a disposable password of at least eight characters. Registration signs you in automatically.
+3. Enter a display name, upload a test image and select **Save draft**. Reload to check that the draft survived.
+4. Choose a public address and select **Publish**. Open the published link in a private window to see the visitor view.
+
+**Stop with Ctrl+C in the same terminal. This clears all demo accounts, drafts, published pages and images.** To start again, run `./scripts/run-local.sh` from the repository root. Run `make setup` again if dependencies change.
+
+If startup fails, check that Docker is running and ports `18080` (app), `18000` (DynamoDB) and `18091` (Moto) are free. If the app is already running, check [its health endpoint](http://127.0.0.1:18080/healthz) for `"status":"ok"`. Stop the demo before following the manual DynamoDB instructions below.
+
+## Manual development setup
+
+Use this alternative when you need the Vite development server or want to run the Go API separately. Run `make setup` once from the repository root. The commands below don't start the Moto image emulator.
+
+### Configure environment variables
 
 Copy the environment templates as needed (never commit `.env` files or AWS credentials):
 
@@ -274,12 +302,6 @@ Copy the environment templates as needed (never commit `.env` files or AWS crede
 cp .env.example .env
 cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env.local
-```
-
-### 2. Install Dependencies
-
-```bash
-make setup
 ```
 
 ### DynamoDB Local
@@ -320,7 +342,7 @@ curl -i -X PUT http://127.0.0.1:18080/api/v1/portfolio \
 
 Use the returned draftId and revision for updates. Local writes require the sample header. Fake login requires development mode, insecure local cookies and a loopback DynamoDB endpoint. It cannot remove S3 objects. Use normal registration and login with FAKE_LOGIN=false. Owner routes require a valid session. Public reads need no login.
 
-### 3. Run Local Development Servers
+### Run Local Development Servers
 
 ```bash
 make dev
@@ -332,7 +354,7 @@ This starts:
 
 You can also run them separately via `make dev-backend` and `make dev-frontend`.
 
-### 4. Build Production Embedded Binary
+### Build Production Embedded Binary
 
 ```bash
 make build
