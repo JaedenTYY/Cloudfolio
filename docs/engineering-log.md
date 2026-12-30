@@ -65,3 +65,9 @@ Local checks covered DynamoDB Local, simulated S3, the built React editor in Chr
 ## 2026-12-30 · #33 · Week 11 design check
 
 Codex checked the seven functional requirements and six quality targets against the architecture document. The [design check](design-check.md) separates local measurements from the six live drills. Existing sort keys remain compatible. New writes add private timestamps and publication revision. The credential flow now requires a CSRF challenge, access logs omit personal data and the dashboard tracks DynamoDB throttling. The local walkthrough used DynamoDB Local, Moto and Chromium. Live lab measurements, backup evidence and actual credit usage remain pending.
+
+## 2026-12-30 · #34 · Private résumé export
+
+Optional extension outside the CSC3074 assessment. Codex added a selection step over the editor's typed draft. The preview and PDF share the selected text. No server route, storage write, account email or AI-generated content is needed. Direct download uses a lazy-loaded pdfmake bundle. Browser printing remains available when the bundled font cannot represent the text or the download fails.
+
+Chromium downloaded synthetic one- and two-page A4 samples. Poppler extracted the selected text in preview order, ignoring whitespace. A mixed-script sample initially placed a Chinese character after the headline during extraction. A different print font fallback preserved the order on the test Mac. Check other platforms, fonts and actual employer parsers separately. No screening outcome is guaranteed.

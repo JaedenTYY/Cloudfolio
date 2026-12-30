@@ -51,3 +51,13 @@
     @apply text-sm font-semibold text-emerald-800 underline underline-offset-4;
   }
 }
+@media print {
+  body:has(.resume-preview) {
+    background: white;
+    page: resume;
+  }
+}
+@page resume {
+  size: A4;
+  margin: 16mm;
+}

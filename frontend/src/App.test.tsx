@@ -7,6 +7,9 @@ import {
 } from "@testing-library/react";
 import { afterEach, it, expect, vi } from "vitest";
 import App from "./App";
+import { downloadResume } from "./lib/resumePdf";
+
+vi.mock("./lib/resumePdf", () => ({ downloadResume: vi.fn() }));
 
 afterEach(() => {
   cleanup();
@@ -178,4 +181,93 @@ it("ends an expired local session without asking for a password", async () => {
   fireEvent.click(screen.getByLabelText("Account"));
   fireEvent.click(screen.getByText("Sign out"));
   expect(await screen.findByText("Welcome back")).toBeInTheDocument();
+});
+
+it("exports only selected draft text and discards contact details on return", async () => {
+  const mock = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(user))
+    .mockResolvedValueOnce(
+      json({
+        ...draft,
+        portfolio: {
+          ...p,
+          links: [{ label: "GitHub", url: "https://example.org/ada" }],
+          experience: [
+            {
+              role: "Engineer",
+              company: "Example Labs",
+              period: "Jan 2024 - May 2026",
+            },
+          ],
+          projects: [
+            { title: " ", description: "", url: "", imageId: "private" },
+          ],
+        },
+      }),
+    );
+  const print = vi.spyOn(window, "print").mockImplementation(() => {});
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText("Display name"), {
+    target: { value: "Grace" },
+  });
+  fireEvent.click(screen.getByText("Create résumé PDF"));
+  const preview = screen.getByRole("article", { name: "Résumé preview" });
+  expect(preview).toHaveTextContent("Grace");
+  expect(preview).toHaveTextContent("Jan 2024 - May 2026");
+  expect(preview).not.toHaveTextContent(user.email);
+  expect(preview).not.toHaveTextContent(/GitHub|Projects|Education/);
+  expect(preview.querySelector("img")).toBeNull();
+  fireEvent.click(screen.getByLabelText("Skills"));
+  fireEvent.click(screen.getByLabelText("Links"));
+  fireEvent.change(screen.getByLabelText(/Contact line/), {
+    target: { value: "work@example.com" },
+  });
+  expect(preview).not.toHaveTextContent("Go");
+  expect(preview).toHaveTextContent("https://example.org/ada");
+  expect(preview).toHaveTextContent("work@example.com");
+  fireEvent.click(screen.getByText("Download PDF"));
+  await waitFor(() => expect(downloadResume).toHaveBeenCalledOnce());
+  expect(downloadResume).toHaveBeenCalledWith({
+    name: "Grace",
+    headline: "Developer",
+    contact: "work@example.com",
+    sections: [
+      { heading: "Summary", rows: [["", "Hello"]] },
+      {
+        heading: "Experience",
+        rows: [["Engineer", "Example Labs | Jan 2024 - May 2026"]],
+      },
+      { heading: "Links", rows: [["", "GitHub | https://example.org/ada"]] },
+    ],
+  });
+  expect(print).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText(/Contact line/), {
+    target: { value: "林" },
+  });
+  expect(screen.queryByText("Download PDF")).toBeNull();
+  fireEvent.click(screen.getByText("Print to PDF"));
+  expect(print).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByText(/Back to editor/));
+  expect(screen.getByLabelText("Display name")).toHaveValue("Grace");
+  fireEvent.click(screen.getByText("Create résumé PDF"));
+  expect(screen.getByLabelText(/Contact line/)).toHaveValue("");
+  for (const name of ["Skills", "Summary", "Experience"])
+    fireEvent.click(screen.getByLabelText(name));
+  expect(screen.getByText("Download PDF")).toBeDisabled();
+  expect(mock).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the preview and offers printing if PDF generation fails", async () => {
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(user))
+    .mockResolvedValueOnce(json(draft));
+  vi.mocked(downloadResume).mockRejectedValueOnce(new Error("unavailable"));
+  render(<App />);
+  fireEvent.click(await screen.findByText("Create résumé PDF"));
+  fireEvent.click(screen.getByText("Download PDF"));
+  expect(await screen.findByText("Print to PDF")).toBeEnabled();
+  expect(
+    screen.getByRole("article", { name: "Résumé preview" }),
+  ).toHaveTextContent("Ada");
 });
