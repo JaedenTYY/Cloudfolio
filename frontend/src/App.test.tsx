@@ -1,4 +1,5 @@
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -13,6 +14,7 @@ vi.mock("./lib/resumePdf", () => ({ downloadResume: vi.fn() }));
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   history.replaceState(null, "", "/");
 });
@@ -42,10 +44,33 @@ it("registers then signs in and opens a blank editor", async () => {
   fireEvent.change(screen.getByLabelText("Email"), {
     target: { value: user.email },
   });
-  fireEvent.change(screen.getByLabelText("Password"), {
-    target: { value: "example-only" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+  const field = screen.getByLabelText("Password");
+  const submit = screen.getByRole("button", { name: "Create account" });
+  const meter = screen.getByRole("meter", { name: "Password strength" });
+  expect(meter).toHaveAttribute("aria-valuenow", "0");
+  for (const value of [
+    "too short",
+    "Password12345678!",
+    user.email,
+    "abcdeabcdeabcde",
+    "🍏".repeat(65),
+  ]) {
+    fireEvent.change(field, { target: { value } });
+    expect(screen.getByText("Weak")).toBeInTheDocument();
+    expect(submit).toBeDisabled();
+  }
+  expect(mock).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+  expect(field).toHaveAttribute("type", "text");
+  fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
+  expect(field).toHaveAttribute("type", "password");
+  fireEvent.change(field, { target: { value: "river apple tree" } });
+  expect(screen.getByText("Fair")).toBeInTheDocument();
+  expect(submit).toBeEnabled();
+  fireEvent.change(field, { target: { value: "maple-orbit-forest-739" } });
+  expect(screen.getByText("Strong")).toBeInTheDocument();
+  expect(meter).toHaveAttribute("aria-valuenow", "3");
+  fireEvent.click(submit);
   expect(await screen.findByText("New draft")).toBeInTheDocument();
   expect(mock.mock.calls.map((c) => c[0])).toEqual([
     "/api/v1/me",
@@ -59,6 +84,85 @@ it("registers then signs in and opens a blank editor", async () => {
       new Headers(mock.mock.calls[index][1]?.headers).get("X-CSRF-Token"),
     ).toBe("pre-auth");
   }
+});
+
+it("locks at expiry and preserves edits even on a device two hours fast", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-31T02:00:00Z"));
+  const expiresAt = Date.parse("2026-12-31T01:00:00Z") / 1000;
+  const mock = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json({ ...user, expiresAt, expiresIn: 3600 }))
+    .mockResolvedValueOnce(json(draft))
+    .mockResolvedValueOnce(json({ csrfToken: "pre-auth" }))
+    .mockResolvedValueOnce(
+      json({ ...user, expiresAt: expiresAt + 3600, expiresIn: 3600 }),
+    );
+  await act(async () => {
+    render(<App />);
+  });
+  fireEvent.change(screen.getByLabelText("Display name"), {
+    target: { value: "Unsaved name" },
+  });
+  const localEnd = new Date(Date.now() + 3600000).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  expect(screen.getByText(/Session ends at/).textContent).toContain(localEnd);
+  await act(() => vi.advanceTimersByTimeAsync(3599999));
+  expect(screen.getByDisplayValue("Unsaved name")).toBeInTheDocument();
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(screen.queryByLabelText("Display name")).toBeNull();
+  expect(screen.getByText("Sign in to resume")).toBeInTheDocument();
+  expect(screen.getByLabelText("Email")).toHaveAttribute("readonly");
+  expect(screen.getByLabelText("Password")).toHaveFocus();
+  expect(screen.queryByRole("meter")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Password"), {
+    target: { value: "oldpass1" },
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByText("Sign in"));
+  });
+  expect(screen.getByLabelText("Display name")).toHaveValue("Unsaved name");
+  expect(mock).toHaveBeenCalledTimes(4);
+  vi.spyOn(window, "confirm")
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true);
+  await act(() => vi.advanceTimersByTimeAsync(3600000));
+  fireEvent.click(screen.getByText("Back to sign in"));
+  expect(screen.getByText("Sign in to resume")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Back to sign in"));
+  expect(screen.getByText("Welcome back")).toBeInTheDocument();
+});
+
+it("locks a suspended résumé preview and restores it after sign-in", async () => {
+  const now = Date.now();
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json({ ...user, expiresIn: 30 }))
+    .mockResolvedValueOnce(json(draft))
+    .mockResolvedValueOnce(json({ csrfToken: "pre-auth" }))
+    .mockResolvedValueOnce(json({ ...user, userId: "other" }))
+    .mockResolvedValueOnce(json({ csrfToken: "pre-auth" }))
+    .mockResolvedValueOnce(json({ ...user, expiresIn: 3600 }));
+  render(<App />);
+  fireEvent.click(await screen.findByText("Create résumé PDF"));
+  fireEvent.change(screen.getByLabelText(/Contact line/), {
+    target: { value: "Work phone" },
+  });
+  vi.spyOn(Date, "now").mockReturnValue(now + 60000);
+  fireEvent(document, new Event("visibilitychange"));
+  expect(screen.getByText("Sign in to resume")).toBeInTheDocument();
+  expect(screen.queryByRole("article")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Password"), {
+    target: { value: "oldpass1" },
+  });
+  fireEvent.click(screen.getByText("Sign in"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "original account",
+  );
+  expect(screen.queryByRole("article")).toBeNull();
+  fireEvent.click(screen.getByText("Sign in"));
+  expect(await screen.findByRole("article")).toHaveTextContent("Work phone");
 });
 
 it("previews edits and preserves them on revision conflict", async () => {

@@ -2,7 +2,7 @@
 
 **Draft for [issue #1](https://github.com/JaedenTYY/Cloudfolio/issues/1) · 29 December 2026 · Jaeden and Wai**
 
-Health and the six portfolio routes are implemented. Account and image routes are implemented. Use 8–256 UTF-8 bytes for passwords. Each account owns one portfolio. React calls relative paths through typed functions in `frontend/src/lib/`. Go derives the owner from the session. Reject client-supplied ownership fields.
+Health and the six portfolio routes are implemented. Account and image routes are implemented. Each account owns one portfolio. React calls relative paths through typed functions in `frontend/src/lib/`. Go derives the owner from the session. Reject client-supplied ownership fields.
 
 ## HTTP conventions
 
@@ -16,7 +16,7 @@ For known routes, switch on the stable code. Display the safe error message. Nev
 
 | Status | Codes |
 | --- | --- |
-| 400 | invalid_input |
+| 400 | invalid_input, weak_password |
 | 401 | invalid_credentials, unauthenticated |
 | 403 | csrf_failed |
 | 404 | not_found (includes another owner's image) |
@@ -38,7 +38,9 @@ For known routes, switch on the stable code. Display the safe error message. Nev
 
 Credentials contain email and password strings. The registration response is the identity alone. Login and /me return the same session shape. Logout endpoints return an empty body. On 401, clear the cached identity and ask for sign-in while preserving unsaved edits.
 
-**Proposed session lifetime.** Use an absolute 24-hour lifetime from login. Set cookie Max-Age to 86400 seconds and expiresAt to the same deadline. At or after that timestamp return 401 unauthenticated. Activity never extends the deadline. This avoids a database write per request at the cost of a daily sign-in.
+**New passwords** must contain at least 15 Unicode characters after trimming outer whitespace and fit within 256 UTF-8 bytes before trimming. Reject the email address, common choices, exact repetitions and strings containing fewer than four distinct characters after case folding. Hash the original password with Argon2id. Sign-in still accepts existing 8–256 byte passwords. The browser estimates Weak, Fair or Strong locally. Go enforces the registration policy even when the caller skips the form.
+
+**Session lifetime** is one hour from login. The cookie lasts 3,600 seconds. The JWT exp claim and DynamoDB expiresAt share a Unix timestamp in seconds. At that deadline Go returns 401 unauthenticated even if DynamoDB has yet to delete the row. Activity never extends the deadline. React prompts for sign-in and keeps the current draft in the open tab until the same account resumes or the user discards it.
 
 Credentials example (fictional test data)
 
@@ -46,13 +48,17 @@ Credentials example (fictional test data)
 {"email":"student@example.com","password":"example-only-passphrase"}
 ```
 
-Identity contains only userId and email. A session adds csrfToken.
+Identity contains only userId and email. A session adds csrfToken, expiresAt and expiresIn. React uses expiresIn (seconds left on the server) for its timer so a fast device clock cannot lock out a fresh login. Development fake login omits the timing fields.
 
 ```json
-{"userId":"u1","email":"student@example.com","csrfToken":"example-only"}
+{"userId":"u1","email":"student@example.com","csrfToken":"example-only","expiresAt":1800003600,"expiresIn":3600}
 ```
 
-Before registration or sign-in, call GET /csrf. Keep the returned cookie and send its JSON csrfToken as X-CSRF-Token on both credential requests. The cookie lasts ten minutes and is cleared on successful login. After sign-in use the csrfToken in the login response for subsequent writes. The challenge, registration, login and public reads are anonymous. Require a valid session everywhere else. Check same-origin requests for writes, including register and login. Require `X-CSRF-Token` matching the session on authenticated writes. React obtains it from login or /me. Use a random opaque `cloudfolio_session` cookie with HttpOnly, SameSite=Lax, Path=/ and Secure on AWS. Store only its hash as the session key. Reject expired sessions and mismatched sessionVersion on every request, even before DynamoDB TTL cleanup. Read current session and user records consistently.
+Before registration or sign-in, call GET /csrf. Keep the returned cookie and send its JSON csrfToken as X-CSRF-Token on both credential requests. The cookie lasts ten minutes and is cleared on successful login. After sign-in use the csrfToken in the login response for subsequent writes. The challenge, registration, login and public reads are anonymous. Require a valid session everywhere else. Check same-origin requests for writes, including register and login. Require `X-CSRF-Token` matching the session on authenticated writes. React obtains it from login or /me.
+
+Send the signed JWT only in the `cloudfolio_session` cookie with HttpOnly, SameSite=Lax, Path=/ and Secure on AWS. The service generates an Ed25519 key pair per login, signs once and discards the private key. Look up the SHA-256 digest of the exact token and verify its EdDSA signature with the stored public key. Check issuer cloudfolio, audience cloudfolio-api, subject userId, issued time and expiry. Allow up to five seconds of clock skew for issuance across EC2 instances. Reject expired sessions and mismatched sessionVersion on every request, even before DynamoDB TTL cleanup. Read current session and user records consistently.
+
+**Rollout** replaces the previous opaque cookie format. Use the same release on both targets before testing sign-in. Old and new servers reject each other's session cookies. Users sign back in once. No account migration or new deployment secret is required.
 
 ## Portfolio · Jaeden
 
@@ -118,7 +124,7 @@ Use the existing DYNAMODB_TABLE_NAME and S3_BUCKET_NAME settings in us-east-1. O
 | --- | --- | --- | --- |
 | Resolve normalized email | EMAIL#{trimmed lower-case email} | LOCK | userId |
 | Check password and session version | USER#{userId} | PROFILE | email, Argon2id passwordHash, sessionVersion, createdAt |
-| Authenticate cookie | SESSION#{tokenHash} | SESSION | userId, sessionVersion, csrfToken, expiresAt (Unix seconds, number) |
+| Authenticate cookie | SESSION#{tokenHash} | SESSION | userId, sessionVersion, csrfToken, verifyKey (binary), expiresAt (Unix seconds, number) |
 | Read or replace draft | USER#{userId} | DRAFT | draftId, revision, portfolio, publishedSlug, updatedAt |
 | List or retrieve images | USER#{userId} | IMAGE#{imageId} | objectKey, contentType, sizeBytes, createdAt, optional uploading or removing |
 | Serialize upload reservations | USER#{userId} | UPLOADS | lastUpload |
@@ -154,5 +160,5 @@ DynamoDB and S3 cannot commit a single shared transaction. Make progress durable
 ## Joint review before closing #1
 
 - [ ] Jaeden and Wai confirm payloads, limits, slug rules, raw upload format and Go signatures.
-- [ ] Review the proposed 24-hour session, image limits and deletion recovery above.
+- [ ] Review the one-hour session, image limits and deletion recovery above.
 - [ ] Walk through two tabs saving revision 1, two owners claiming one slug, and a visitor requesting a draft-only image. Expected outcomes are one successful save, one slug owner and a 404.

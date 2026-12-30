@@ -283,9 +283,11 @@ make setup
 The [launcher](scripts/run-local.sh) installs Moto in `bin/local-moto`, downloads the DynamoDB Local image if needed, builds the app and creates a temporary table and bucket. Keep the terminal open. Use test data on a trusted network because the Go server listens on all interfaces.
 
 1. Open [http://127.0.0.1:18080](http://127.0.0.1:18080). You should see **Welcome back**.
-2. Select **Create account**. Use a test email and a disposable password of at least eight characters. Registration signs you in automatically.
+2. Select **Create account**. Use a test email and a disposable passphrase of at least 15 characters. The strength bar updates as you type. Choose **Fair** or **Strong** to continue. Registration signs you in automatically.
 3. Enter a display name, upload a test image and select **Save draft**. Reload to check that the draft survived.
 4. Choose a public address and select **Publish**. Open the published link in a private window to see the visitor view.
+
+Open the account menu to see when your session ends. After one hour, sign back in on the same tab to resume unsaved edits. Closing or reloading the tab discards those edits. Existing passwords still work. When upgrading to the JWT release, sign in again once on each device.
 
 **Stop with Ctrl+C in the same terminal. This clears all demo accounts, drafts, published pages and images.** To start again, run `./scripts/run-local.sh` from the repository root. Run `make setup` again if dependencies change.
 

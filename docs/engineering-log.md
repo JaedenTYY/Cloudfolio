@@ -77,3 +77,9 @@ Chromium downloaded synthetic one- and two-page A4 samples. Poppler extracted th
 Codex reproduced HTML 200 for a missing JS file. The fix keeps /healthz process-only and tests actual asset responses separately at startup, in CI and on demand. A release label compiled into the binary lets the team check rollback. The browser retries initial asset errors twice without reloading an active draft. Form validation now points to the name, URL or slug that needs attention. Sharing uses the published slug during edits. A missing image leaves the remaining profile readable.
 
 The [verification record](lab-evidence.md) covers the local browser, 20-reader, simulated recovery and two-process rehearsals. A local rehearsal cannot confirm Learner Lab permissions or the deployed targets. Capture those results, actual costs, student contributions and personal reflections separately.
+
+## 2026-12-31 · #40 · Sign-up feedback and expiring sessions
+
+Codex updated both forms and added local password feedback. The Go service checks new passwords independently, preserving access for existing accounts. A one-hour JWT replaces the 24-hour opaque cookie. Checking a shared DynamoDB record costs a read but preserves immediate revocation on either instance. A signing key used once per login avoids distributing a private key in the lab.
+
+Go tests covered signature verification, expiry, rejection of weak sign-ups and legacy sign-in. A React test advanced the clock through expiry and recovered an unsaved name after sign-in. Check the rollout on both HTTPS targets before recording lab evidence.

@@ -23,10 +23,11 @@ type Account struct {
 
 // Session expires independently of background TTL cleanup.
 type Session struct {
-	UserID  string `dynamodbav:"userId"`
-	CSRF    string `dynamodbav:"csrfToken"`
-	Version int64  `dynamodbav:"sessionVersion"`
-	Expires int64  `dynamodbav:"expiresAt"`
+	UserID    string `dynamodbav:"userId"`
+	CSRF      string `dynamodbav:"csrfToken"`
+	Version   int64  `dynamodbav:"sessionVersion"`
+	Expires   int64  `dynamodbav:"expiresAt"`
+	VerifyKey []byte `dynamodbav:"verifyKey"`
 }
 
 // ErrEmail indicates an existing normalized email lock.
@@ -76,7 +77,7 @@ func (s *Storage) Account(ctx context.Context, id string) (Account, error) {
 	return a, err
 }
 
-// PutSession stores only a digest of the opaque cookie.
+// PutSession keys the session by a digest of the signed cookie.
 func (s *Storage) PutSession(ctx context.Context, hash string, session Session) error {
 	data, err := attributevalue.MarshalMap(session)
 	if err != nil {

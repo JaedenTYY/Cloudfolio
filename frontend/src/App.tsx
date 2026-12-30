@@ -6,7 +6,8 @@ import {
   type Session,
   type Content,
 } from "./lib/api";
-import { Brand, Landscape, Book } from "./Book";
+import { Brand, Book } from "./Book";
+import valley from "./valley.svg";
 import Editor from "./Editor";
 import Health from "./Health";
 
@@ -78,24 +79,28 @@ export default function App() {
     );
   if (user) return <Editor session={user} onSession={setUser} />;
   return (
-    <main className="grid min-h-screen md:grid-cols-2">
-      <section className="relative flex flex-col overflow-hidden bg-[#cddfcc] px-[10%] pt-8 md:pt-12">
-        <Brand />
-        <div className="z-10 mt-9 md:mt-[15%]">
-          <h2 className="font-serif text-[clamp(2.6rem,5.4vw,6rem)] leading-[.99] tracking-[-.05em]">
+    <main className="grid min-h-svh bg-[#fcfbf6] p-3 md:grid-cols-2 md:p-5">
+      <section className="relative flex min-h-36 flex-col overflow-hidden rounded-3xl bg-gradient-to-b from-[#c1ded6] to-[#f9e4c1] px-6 py-5 md:min-h-[660px] md:px-[9%] md:py-10">
+        <img
+          src={valley}
+          alt=""
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-full w-full object-cover object-[center_32%] md:h-[62%] md:object-[64%_center]"
+        />
+        <div className="relative w-fit max-md:-ml-2 max-md:rounded-xl max-md:bg-[#fcfbf6]/90 max-md:p-2">
+          <Brand />
+        </div>
+        <div className="relative mt-[clamp(2rem,8vh,8rem)] hidden md:block">
+          <h2 className="font-serif text-[clamp(2.75rem,min(5vw,8vh),5.8rem)] leading-[1.01] tracking-[-.048em] text-[#113e37]">
             Your work,
             <br />
-            <em>in one place.</em>
+            <em className="text-[#22634e]">in one place.</em>
           </h2>
-          <p className="mt-6 max-w-sm text-lg">
+          <p className="mt-5 max-w-[19rem] text-[1.05rem] leading-relaxed text-[#254f45]">
             Build a portfolio you can share with a single link.
           </p>
         </div>
-        <div className="-mx-[13%] mt-auto h-[135px] md:h-[40vh]">
-          <Landscape />
-        </div>
       </section>
-      <section className="grid place-items-center bg-[#fffdf7] px-7 py-12">
+      <section className="grid place-items-center px-4 py-7 sm:px-9 md:py-12">
         <Login onLogin={setUser} />
       </section>
     </main>
