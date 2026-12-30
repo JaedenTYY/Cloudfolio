@@ -29,6 +29,7 @@ For known routes, switch on the stable code. Display the safe error message. Nev
 
 | Method and path | Body | Success |
 | --- | --- | --- |
+| GET /csrf | — | 200 csrfToken and short-lived pre-authentication cookie |
 | POST /register | credentials | 201 identity, then sign in |
 | POST /login | credentials | 200 session and Set-Cookie |
 | GET /me | — | 200 session |
@@ -51,7 +52,7 @@ Identity contains only userId and email. A session adds csrfToken.
 {"userId":"u1","email":"student@example.com","csrfToken":"example-only"}
 ```
 
-Register, login and public reads are anonymous. Require a valid session everywhere else. Check same-origin requests for writes, including register and login. Require `X-CSRF-Token` matching the session on authenticated writes. React obtains it from login or /me. Use a random opaque `cloudfolio_session` cookie with HttpOnly, SameSite=Lax, Path=/ and Secure on AWS. Store only its hash as the session key. Reject expired sessions and mismatched sessionVersion on every request, even before DynamoDB TTL cleanup. Read current session and user records consistently.
+Before registration or sign-in, call GET /csrf. Keep the returned cookie and send its JSON csrfToken as X-CSRF-Token on both credential requests. The cookie lasts ten minutes and is cleared on successful login. After sign-in use the csrfToken in the login response for subsequent writes. The challenge, registration, login and public reads are anonymous. Require a valid session everywhere else. Check same-origin requests for writes, including register and login. Require `X-CSRF-Token` matching the session on authenticated writes. React obtains it from login or /me. Use a random opaque `cloudfolio_session` cookie with HttpOnly, SameSite=Lax, Path=/ and Secure on AWS. Store only its hash as the session key. Reject expired sessions and mismatched sessionVersion on every request, even before DynamoDB TTL cleanup. Read current session and user records consistently.
 
 ## Portfolio · Jaeden
 
@@ -116,12 +117,12 @@ Use the existing DYNAMODB_TABLE_NAME and S3_BUCKET_NAME settings in us-east-1. O
 | Operation | PK | SK | Stored attributes |
 | --- | --- | --- | --- |
 | Resolve normalized email | EMAIL#{trimmed lower-case email} | LOCK | userId |
-| Check password and session version | USER#{userId} | PROFILE | email, Argon2id passwordHash, sessionVersion |
+| Check password and session version | USER#{userId} | PROFILE | email, Argon2id passwordHash, sessionVersion, createdAt |
 | Authenticate cookie | SESSION#{tokenHash} | SESSION | userId, sessionVersion, csrfToken, expiresAt (Unix seconds, number) |
-| Read or replace draft | USER#{userId} | DRAFT | draftId, revision, portfolio, publishedSlug |
+| Read or replace draft | USER#{userId} | DRAFT | draftId, revision, portfolio, publishedSlug, updatedAt |
 | List or retrieve images | USER#{userId} | IMAGE#{imageId} | objectKey, contentType, sizeBytes, createdAt, optional uploading or removing |
 | Serialize upload reservations | USER#{userId} | UPLOADS | lastUpload |
-| Resolve public page | SLUG#{slug} | PUBLIC | ownerId, portfolio snapshot |
+| Resolve public page | SLUG#{slug} | PUBLIC | ownerId, portfolio snapshot, revision, publishedAt |
 
 - Register by creating the email lock and profile in one conditional transaction. Concurrent signups for one normalized email yield one winner.
 - Save by checking the revision in the write itself. A separate read and unconditional write lets two tabs overwrite each other.

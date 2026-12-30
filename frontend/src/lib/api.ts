@@ -38,7 +38,7 @@ export async function request<T>(
   path: string,
   method = "GET",
   data?: unknown,
-  session?: Session,
+  session?: Pick<Session, "csrfToken">,
   tag?: Version,
 ): Promise<T> {
   const headers = new Headers();

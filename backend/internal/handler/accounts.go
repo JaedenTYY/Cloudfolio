@@ -2,6 +2,8 @@ package handler
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
 	"errors"
 	"github.com/gin-gonic/gin"
 	"github.com/jaedentyy/cloudfolio/backend/internal/portfolio"
@@ -23,8 +25,27 @@ func (h Accounts) cookie(c *gin.Context, token string, age int) {
 	http.SetCookie(c.Writer, &http.Cookie{Name: cookieName, Value: token, MaxAge: age, Path: "/", HttpOnly: true, Secure: h.Secure, SameSite: http.SameSiteLaxMode})
 }
 
+func (h Accounts) preAuthCookie() string {
+	if h.Secure {
+		return "__Host-cloudfolio_preauth"
+	}
+	return "cloudfolio_preauth"
+}
+
+// PreAuth issues a short-lived token before a user has a DynamoDB session.
+func (h Accounts) PreAuth(c *gin.Context) {
+	token := rand.Text()
+	http.SetCookie(c.Writer, &http.Cookie{Name: h.preAuthCookie(), Value: token, Path: "/", Secure: h.Secure, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 600})
+	c.JSON(200, gin.H{"csrfToken": token})
+}
+
 // Credentials accepts registration and login requests.
 func (h Accounts) Credentials(c *gin.Context) {
+	nonce, _ := c.Cookie(h.preAuthCookie())
+	if nonce == "" || subtle.ConstantTimeCompare([]byte(nonce), []byte(c.GetHeader("X-CSRF-Token"))) != 1 {
+		c.JSON(403, gin.H{"code": "csrf_failed", "error": "Please retry sign-in."})
+		return
+	}
 	var input struct{ Email, Password string }
 	if err := decode(c, &input); err != nil {
 		portfolioError(c, portfolio.Version{}, err)
@@ -45,6 +66,7 @@ func (h Accounts) Credentials(c *gin.Context) {
 			return
 		}
 		h.cookie(c, token, 86400)
+		http.SetCookie(c.Writer, &http.Cookie{Name: h.preAuthCookie(), Path: "/", Secure: h.Secure, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
 		c.JSON(200, user)
 	default:
 		portfolioError(c, portfolio.Version{}, err)

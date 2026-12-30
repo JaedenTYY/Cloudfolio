@@ -390,6 +390,7 @@ make build-linux
 
 ## Project Documentation & Task Plan
 
+- [Design requirements and evidence gaps](docs/design-check.md)
 - [Lab deployment and rollback](infra/README.md)
 - [Test record and viva checklist](docs/lab-evidence.md)
 - [Group report draft](docs/group-report.md), [Jaeden’s notes](docs/jaeden-report.md) and [Wai’s notes](docs/wai-report.md)

@@ -26,10 +26,9 @@ func RequestLogger(logger *slog.Logger) gin.HandlerFunc {
 		status := c.Writer.Status()
 		attrs := []any{
 			slog.String("method", c.Request.Method),
-			slog.String("path", c.Request.URL.Path),
+			slog.String("route", c.FullPath()),
 			slog.Int("status", status),
 			slog.Duration("latency", time.Since(start)),
-			slog.String("client_ip", c.ClientIP()),
 		}
 
 		if status >= 500 {

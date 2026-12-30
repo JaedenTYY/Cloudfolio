@@ -124,6 +124,7 @@ func (s *Storage) writeDraft(ctx context.Context, user string, d portfolio.Draft
 	}
 	data["PK"] = str("USER#" + user)
 	data["SK"] = str("DRAFT")
+	data["updatedAt"] = number(time.Now().Unix())
 	put := &types.Put{TableName: &s.table, Item: data, ConditionExpression: aws.String("attribute_not_exists(PK)")}
 	ops := []write{{Put: put}}
 	failures := []error{portfolio.ErrConflict}
@@ -137,6 +138,8 @@ func (s *Storage) writeDraft(ctx context.Context, user string, d portfolio.Draft
 	if publish && d.PublishedSlug != nil {
 		snapshot := key("SLUG#"+*d.PublishedSlug, "PUBLIC")
 		snapshot["ownerId"] = str(user)
+		snapshot["publishedAt"] = data["updatedAt"]
+		snapshot["revision"] = number(d.Revision)
 		snapshot["portfolio"] = data["portfolio"]
 		ops = append(ops, write{Put: &types.Put{TableName: &s.table, Item: snapshot, ConditionExpression: aws.String("attribute_not_exists(PK) OR ownerId = :owner"), ExpressionAttributeValues: item{":owner": str(user)}}})
 		failures = append(failures, portfolio.ErrSlug)

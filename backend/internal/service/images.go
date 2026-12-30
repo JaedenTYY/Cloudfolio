@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"github.com/jaedentyy/cloudfolio/backend/internal/portfolio"
 	"github.com/jaedentyy/cloudfolio/backend/internal/repository"
 	_ "golang.org/x/image/webp" // Register WebP for image.DecodeConfig and image.Decode.
@@ -177,7 +178,7 @@ func prune(ctx context.Context, store cleanupStore, user string, d portfolio.Dra
 			continue
 		}
 		if err := store.RemoveImage(ctx, user, id, d.Version); err != nil {
-			slog.Warn("deferred image cleanup", "error", err)
+			slog.Warn("deferred image cleanup", "error_type", fmt.Sprintf("%T", err))
 			break
 		}
 		removed++

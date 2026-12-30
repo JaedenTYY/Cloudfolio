@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/gin-gonic/gin"
 	"github.com/jaedentyy/cloudfolio/backend/internal/config"
 	"github.com/jaedentyy/cloudfolio/backend/internal/handler"
 	"github.com/jaedentyy/cloudfolio/backend/internal/repository"
@@ -80,13 +81,29 @@ func TestAccountAndImageLocal(t *testing.T) {
 		}
 		req.Header.Set("Cookie", cookie)
 		req.Header.Set("X-CSRF-Token", csrf)
+		if path == "register" || path == "login" {
+			pre := httptest.NewRecorder()
+			r.ServeHTTP(pre, httptest.NewRequest("GET", "/api/v1/csrf", nil))
+			var challenge struct {
+				CSRF string `json:"csrfToken"`
+			}
+			if err := json.Unmarshal(pre.Body.Bytes(), &challenge); err != nil {
+				t.Fatal(err)
+			}
+			req.AddCookie(pre.Result().Cookies()[0])
+			req.Header.Set("X-CSRF-Token", challenge.CSRF)
+		}
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
 		if w.Code != want {
 			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body.String())
 		}
 		if path == "login" && want == 200 {
-			c := w.Result().Cookies()[0]
+			responseCookies := w.Result().Cookies()
+			if len(responseCookies) != 2 || !strings.HasSuffix(responseCookies[1].Name, "cloudfolio_preauth") || responseCookies[1].MaxAge >= 0 {
+				t.Fatal("login did not clear the pre-auth cookie")
+			}
+			c := responseCookies[0]
 			if !c.HttpOnly || c.SameSite != http.SameSiteLaxMode {
 				t.Fatal("cookie flags")
 			}
@@ -153,4 +170,54 @@ func TestAccountAndImageLocal(t *testing.T) {
 	csrf = call("POST", "login", auth, 200)["csrfToken"].(string)
 	call("POST", "logout", "", 204)
 	call("GET", "me", "", 401)
+}
+
+func TestPreAuthAndLogPrivacy(t *testing.T) {
+	var logs bytes.Buffer
+	r, err := NewRouter(Dependencies{Config: config.Config{AppEnv: "production", CookieSecure: true}, Logger: slog.New(slog.NewJSONHandler(&logs, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pre := httptest.NewRecorder()
+	r.ServeHTTP(pre, httptest.NewRequest("GET", "/api/v1/csrf", nil))
+	cookies := pre.Result().Cookies()
+	if pre.Code != 200 || pre.Header().Get("Cache-Control") != "no-store" || len(cookies) != 1 {
+		t.Fatal("missing pre-auth challenge")
+	}
+	c := cookies[0]
+	if !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || !strings.HasPrefix(c.Name, "__Host-") || c.Path != "/" || c.Value == "" {
+		t.Fatal("insecure challenge")
+	}
+	for _, path := range []string{"login", "register"} {
+		for _, token := range []string{"", "wrong", c.Value} {
+			req := httptest.NewRequest("POST", "/api/v1/"+path, strings.NewReader("{}"))
+			if token != c.Value {
+				req.AddCookie(c)
+			}
+			req.Header.Set("X-CSRF-Token", token)
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, req)
+			if rec.Code != 403 {
+				t.Fatalf("%s accepted invalid pre-auth token: %d", path, rec.Code)
+			}
+		}
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/v1/public/private@example.org?token=private-query", nil)
+	req.RemoteAddr = "192.0.2.42:54321"
+	r.ServeHTTP(rec, req)
+	if !strings.Contains(logs.String(), "/api/v1/public/:slug") {
+		t.Fatal("missing route template")
+	}
+	r.GET("/test-panic", func(_ *gin.Context) { panic("sensitive-payload") })
+	failure := httptest.NewRecorder()
+	r.ServeHTTP(failure, httptest.NewRequest("GET", "/test-panic", nil))
+	if failure.Code != 500 || !strings.Contains(logs.String(), `"status":500`) || strings.Contains(failure.Body.String(), "sensitive-payload") {
+		t.Fatal("missing safe panic response or log")
+	}
+	for _, private := range []string{"private@example.org", "private-query", "192.0.2.42", c.Value, "sensitive-payload"} {
+		if strings.Contains(logs.String(), private) {
+			t.Fatal("request log contains personal data or credentials")
+		}
+	}
 }

@@ -44,12 +44,15 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 		return nil, err
 	}
 
-	router.Use(gin.Recovery())
+	// Log the recovered status without dumping request headers or panic payloads.
+	router.Use(RequestLogger(logger))
+	router.Use(gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, _ any) {
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"code": "internal_error", "error": "Request failed."})
+	}))
 	router.Use(SecurityHeaders())
 	if id := deps.Config.InstanceID; id != "" {
 		router.Use(func(c *gin.Context) { c.Header("X-Served-By", id) })
 	}
-	router.Use(RequestLogger(logger))
 
 	// Health check endpoint used by AWS Application Load Balancer and local smoke checks.
 	router.GET("/healthz", deps.HealthHandler.Check)
@@ -64,6 +67,7 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 	accounts := deps.Accounts
 	accounts.Fake = deps.Config.FakeLogin
 	accounts.Secure = deps.Config.CookieSecure
+	api.GET("/csrf", accounts.PreAuth)
 	api.POST("/register", accounts.Credentials)
 	api.POST("/login", accounts.Credentials)
 	api.GET("/public/:slug", deps.Portfolio.Public)

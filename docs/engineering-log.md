@@ -61,3 +61,7 @@ Codex implemented fixes from Claude Code's review of #22–30. The workflow now 
 The repository reserves metadata before S3 writes so an interrupted upload remains discoverable. Cleanup protects both saved copies and checks the draft version again before removal. A bounded pass on later uploads avoids adding a scheduler to the lab. The trade-off is that inactive accounts may retain unused images. CloudFormation now waits for instance readiness instead of advancing after a fixed delay.
 
 Local checks covered DynamoDB Local, simulated S3, the built React editor in Chromium, race tests, lint and build. Offline template checks simulated hello and application success, boot failure, unhealthy targets, local health failure and helper installation failure. No AWS resources changed. Verify actual signals, lab permissions and rollback under #12 and #14.
+
+## 2026-12-30 · #33 · Week 11 design check
+
+Codex checked the seven functional requirements and six quality targets against the architecture document. The [design check](design-check.md) separates local measurements from the six live drills. Existing sort keys remain compatible. New writes add private timestamps and publication revision. The credential flow now requires a CSRF challenge, access logs omit personal data and the dashboard tracks DynamoDB throttling. The local walkthrough used DynamoDB Local, Moto and Chromium. Live lab measurements, backup evidence and actual credit usage remain pending.

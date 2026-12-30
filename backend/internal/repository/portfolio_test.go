@@ -66,6 +66,30 @@ func TestPortfolioLocal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	readRow := func(pk, sk string) map[string]types.AttributeValue {
+		t.Helper()
+		row, err := db.DB.GetItem(ctx, &dynamodb.GetItemInput{TableName: &cfg.DynamoDBTableName, ConsistentRead: new(true), Key: map[string]types.AttributeValue{
+			"PK": &types.AttributeValueMemberS{Value: pk}, "SK": &types.AttributeValueMemberS{Value: sk},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return row.Item
+	}
+	if err = db.Register(ctx, repository.Account{UserID: a, Email: a + "@example.org"}); err != nil {
+		t.Fatal(err)
+	}
+	profile := readRow("USER#"+a, "PROFILE")
+	draft := readRow("USER#"+a, "DRAFT")
+	published := readRow("SLUG#"+slug, "PUBLIC")
+	for _, field := range []types.AttributeValue{profile["createdAt"], draft["updatedAt"], published["publishedAt"]} {
+		if n, ok := field.(*types.AttributeValueMemberN); !ok || n.Value == "" {
+			t.Fatal("missing numeric timestamp")
+		}
+	}
+	if rev, ok := published["revision"].(*types.AttributeValueMemberN); !ok || rev.Value != "2" {
+		t.Fatal("missing published revision")
+	}
 	stale := d
 	p.Profile.DisplayName = "Private edit"
 	d, err = svc.Save(ctx, a, d.Version, p)
