@@ -235,7 +235,13 @@ Resources:
           {"type":"metric","x":0,"y":6,"width":12,"height":6,"properties":{"title":"Healthy and unhealthy servers","region":"${AWS::Region}","stat":"Average","period":60,"metrics":[["AWS/ApplicationELB","HealthyHostCount","TargetGroup","${TargetGroup.TargetGroupFullName}","LoadBalancer","${Alb.LoadBalancerFullName}"],[".","UnHealthyHostCount",".",".",".","."]]}},
           {"type":"metric","x":12,"y":6,"width":12,"height":6,"properties":{"title":"Response time p95 (seconds)","region":"${AWS::Region}","stat":"p95","period":60,"metrics":[["AWS/ApplicationELB","TargetResponseTime","LoadBalancer","${Alb.LoadBalancerFullName}"]]}},
           {"type":"metric","x":0,"y":12,"width":12,"height":6,"properties":{"title":"CPU","region":"${AWS::Region}","stat":"Average","period":300,"metrics":[["AWS/EC2","CPUUtilization","AutoScalingGroupName","${Asg}"]]}},
-          {"type":"metric","x":12,"y":12,"width":12,"height":6,"properties":{"title":"5XX errors","region":"${AWS::Region}","stat":"Sum","period":60,"metrics":[["AWS/ApplicationELB","HTTPCode_Target_5XX_Count","LoadBalancer","${Alb.LoadBalancerFullName}"]]}}
+          {"type":"metric","x":12,"y":12,"width":12,"height":6,"properties":{"title":"5XX errors","region":"${AWS::Region}","stat":"Sum","period":60,"metrics":[["AWS/ApplicationELB","HTTPCode_Target_5XX_Count","LoadBalancer","${Alb.LoadBalancerFullName}"]]}},
+          {"type":"metric","x":0,"y":18,"width":24,"height":6,"properties":{"title":"DynamoDB throttled requests by operation","region":"${AWS::Region}","stat":"Sum","period":60,"metrics":[
+            ["AWS/DynamoDB","ThrottledRequests","TableName","portfolio-app","Operation","GetItem"],
+            [".",".",".",".",".","PutItem"],[".",".",".",".",".","UpdateItem"],
+            [".",".",".",".",".","DeleteItem"],[".",".",".",".",".","Query"],
+            [".",".",".",".",".","TransactWriteItems"]
+          ]}}
         ]}
 
 Outputs:

@@ -62,6 +62,8 @@ Confirm the SNS subscription email. Point the application CNAME at the output AL
 
 ### Release and rollback
 
+Before each major deployment and assessment demonstration, create an on-demand backup of portfolio-app in the selected lab. Wait for AVAILABLE. Save the backup time and identifier privately. Do not proceed on a failed backup. Record the session start and end credit, elapsed hours and any retained backup costs.
+
 Use a clean git checkout and a new version for each upload. Run npm ci in frontend first. The upload uses conditional writes. If it fails partway, choose another version. startup.sh downloads and verifies the Linux amd64 binary, runs it under a dedicated system user and starts CloudWatch Agent. Inspect /var/log/cloud-init-output.log and journalctl -u portfolio on boot failure. The ALB terminates TLS, so secure cookies are forced by APP_ENV=production.
 
 ```bash

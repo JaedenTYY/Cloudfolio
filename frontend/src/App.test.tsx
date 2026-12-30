@@ -30,6 +30,7 @@ it("registers then signs in and opens a blank editor", async () => {
   const mock = vi
     .spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(json({ code: "unauthenticated" }, 401))
+    .mockResolvedValueOnce(json({ csrfToken: "pre-auth" }))
     .mockResolvedValueOnce(json(user, 201))
     .mockResolvedValueOnce(json(user))
     .mockResolvedValueOnce(json({ code: "not_found" }, 404));
@@ -45,10 +46,16 @@ it("registers then signs in and opens a blank editor", async () => {
   expect(await screen.findByText("New draft")).toBeInTheDocument();
   expect(mock.mock.calls.map((c) => c[0])).toEqual([
     "/api/v1/me",
+    "/api/v1/csrf",
     "/api/v1/register",
     "/api/v1/login",
     "/api/v1/portfolio",
   ]);
+  for (const index of [2, 3]) {
+    expect(
+      new Headers(mock.mock.calls[index][1]?.headers).get("X-CSRF-Token"),
+    ).toBe("pre-auth");
+  }
 });
 
 it("previews edits and preserves them on revision conflict", async () => {

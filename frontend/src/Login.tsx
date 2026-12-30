@@ -19,11 +19,12 @@ export function Login({
         setBusy(true);
         setError("");
         try {
+          const preAuth = await request<Pick<Session, "csrfToken">>("csrf");
           if (register) {
-            await request("register", "POST", data);
+            await request("register", "POST", data, preAuth);
             setRegister(false);
           }
-          onLogin(await request<Session>("login", "POST", data));
+          onLogin(await request<Session>("login", "POST", data, preAuth));
         } catch (err) {
           setError(message(err));
         } finally {

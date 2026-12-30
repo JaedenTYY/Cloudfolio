@@ -148,7 +148,7 @@ func portfolioError(c *gin.Context, v portfolio.Version, err error) {
 		c.JSON(status, gin.H{"code": err.Error(), "error": "Retry deletion to finish cleanup.", "draftId": v.ID, "revision": v.Revision})
 		return
 	default:
-		slog.Error("portfolio operation failed", "error", err)
+		slog.Error("portfolio operation failed", "error_type", fmt.Sprintf("%T", err))
 		c.JSON(http.StatusServiceUnavailable, gin.H{"code": "unavailable", "error": "Storage unavailable."})
 		return
 	}

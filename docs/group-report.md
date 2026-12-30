@@ -33,15 +33,15 @@ The [deployment procedure](../infra/README.md) separates persistent storage and 
 
 Handlers decode HTTP requests, services validate business rules and repositories execute SDK operations. The [contract](contract.md) describes the data model. A draft ID distinguishes recreated portfolios. A conditional revision check prevents stale edits. One database transaction reserves the public slug, updates the draft and removes any previous slug. Public reads return a snapshot containing only permitted portfolio fields.
 
-Accounts use salted Argon2id hashes. DynamoDB holds the digest of each opaque login token, its expiry and a session version. Incrementing the account version invalidates previous sessions across processes. The HTTP layer checks cross-origin write requests and authenticated CSRF tokens. Production forces secure HTTP-only cookies. Raw uploads have byte and pixel limits before decoding. Go re-encodes accepted images and checks image membership in the published snapshot before serving a visitor.
+Accounts use salted Argon2id hashes. DynamoDB holds the digest of each opaque login token, its expiry and a session version. Incrementing the account version invalidates previous sessions across processes. The HTTP layer checks the request origin, a short-lived CSRF token for registration and sign-in, and the session CSRF token for authenticated writes. Production forces secure HTTP-only cookies. Raw uploads have byte and pixel limits before decoding. Go re-encodes accepted images and checks image membership in the published snapshot before serving a visitor.
 
-CloudWatch Agent forwards application logs. Alarms track high CPU, reduced healthy target count, server errors and slow responses. A target tracking policy uses requests per target to control the group between two and three instances. Health checks remain independent of storage so a shared database fault does not automatically mark all compute instances unhealthy.
+CloudWatch Agent forwards application logs. The dashboard includes DynamoDB throttled requests by operation. Request logs use route templates and omit client IPs. Alarms track high CPU, reduced healthy target count, server errors and slow responses. A target tracking policy uses requests per target to control the group between two and three instances. Health checks remain independent of storage so a shared database fault does not automatically mark all compute instances unhealthy.
 
 ## Evaluation and limitations
 
 The [local browser walkthrough](evidence/local/editor.png) covered registration, a save and reload, publication and withdrawal. The [mobile view](evidence/local/guest.png) fit a 375-pixel viewport. Two competing edits produced one successful HTTP 200 and one HTTP 409. A stale deletion returned 412. The current version returned 204. A second Go process accepted the existing login after the first process stopped.
 
-The [six-test record](lab-evidence.md) separates emulator observations from AWS results. Direct requests to two processes cannot establish availability through a load balancer. The object emulator also cannot verify a deployed bucket policy. Complete the evaluation using the measured AWS results and screenshots before submission.
+The [design check](design-check.md) maps FR-01 through FR-07 to evidence and describes the storage naming and upload changes since the proposal. The [six-test record](lab-evidence.md) separates emulator observations from AWS results. Direct requests to two processes cannot establish availability through a load balancer. The object emulator also cannot verify a deployed bucket policy. Complete the evaluation using the measured AWS results and screenshots before submission.
 
 ## Problems and trade-offs
 
@@ -59,3 +59,5 @@ Codex assisted with the contract, feature code, tests, release automation, infra
 | Portfolio, accounts and images | [#24](https://github.com/JaedenTYY/Cloudfolio/pull/24), [#25](https://github.com/JaedenTYY/Cloudfolio/pull/25) |
 | React workflow | [#26](https://github.com/JaedenTYY/Cloudfolio/pull/26) |
 | Networking, data, releases and monitoring | [#27](https://github.com/JaedenTYY/Cloudfolio/pull/27) |
+| Local evidence, report drafts and demo launcher | [#28](https://github.com/JaedenTYY/Cloudfolio/pull/28), [#29](https://github.com/JaedenTYY/Cloudfolio/pull/29), [#30](https://github.com/JaedenTYY/Cloudfolio/pull/30) |
+| Review fixes and deployment readiness | [#32](https://github.com/JaedenTYY/Cloudfolio/pull/32) |

@@ -9,6 +9,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/jaedentyy/cloudfolio/backend/internal/portfolio"
+	"time"
 )
 
 // Account is private to the login boundary.
@@ -50,6 +51,7 @@ func (s *Storage) Register(ctx context.Context, a Account) error {
 	}
 	data["PK"] = str("USER#" + a.UserID)
 	data["SK"] = str("PROFILE")
+	data["createdAt"] = number(time.Now().Unix())
 	lock := key("EMAIL#"+a.Email, "LOCK")
 	lock["userId"] = str(a.UserID)
 	put := func(i item) write {

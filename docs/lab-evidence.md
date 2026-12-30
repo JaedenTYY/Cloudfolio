@@ -13,7 +13,7 @@
 
 ## Reproduction on a laptop
 
-Follow the [DynamoDB Local instructions](../README.md). With the emulator running, export DYNAMODB_ENDPOINT in the shell. Run `make lint`, `make test` and `make build`. Check the test output includes **PASS** for TestAccountAndImageLocal and TestPortfolioLocal. Without the endpoint those two tests skip. The Go tests use an HTTP stand-in for S3. The additional two-process walkthrough used Moto and isolated local credentials. It did not use production keys. Check each laptop independently with fake login disabled and storage offline. Record the port, health response and SPA result. Run the browser flow on the real app after deployment.
+Follow the [DynamoDB Local instructions](../README.md). With the emulator running, export DYNAMODB_ENDPOINT in the shell. Run `make lint`, `make test` and `make build`. Check the test output includes **PASS** for TestAccountAndImageLocal, TestPortfolioLocal and TestUploadReservationLocal. Without the endpoint all three skip. The Go tests use an HTTP stand-in for S3. The additional two-process walkthrough used Moto and isolated local credentials. It did not use production keys. Check each laptop independently with fake login disabled and storage offline. Record the port, health response and SPA result. Run the browser flow on the real app after deployment.
 
 ### Jaeden’s local release check · 30 December 2026
 
@@ -37,7 +37,9 @@ Use a synthetic account to upload a small image, publish and open a private wind
 
 ### Wai · scaling and access
 
-Use an approved, bounded test against the team's published demo page. The guide's 20 requests per second would produce about 600 requests per minute per target at two evenly loaded targets. Start with a small check, confirm the URL returns 200 and stop on unexpected errors or budget concerns. Record load start, first capacity increase, third healthy target, load end and return to two. Allow 20–30 minutes to observe scale-in. Compare measured p95 with 1 second and failed requests divided by total attempts with 1%. Include failed connections as failures.
+Measure performance and scaling separately. For the performance run, use 20 concurrent readers against the team’s HTTPS site. Test /p/{slug} and /api/v1/public/{slug} separately with a known published portfolio. Exclude large media. Count non-200 responses, timeouts, incorrect content and connection failures. Record samples, errors and p95 for each route. Both need p95 below one second and an error rate below 1%. Requests per second alone do not establish concurrency.
+
+For scaling, use an approved, bounded test against the team's published demo page. The guide's 20 requests per second would produce about 600 requests per minute per target at two evenly loaded targets. Start with a small check, confirm the URL returns 200 and stop on unexpected errors or budget concerns. Record load start, first capacity increase, third healthy target, load end and return to two. Allow 20–30 minutes to observe scale-in. Compare measured p95 with 1 second and failed requests divided by total attempts with 1%. Include failed connections as failures.
 
 In separate browser profiles check anonymous writes (401), missing CSRF (403), another owner's private image (404), foreign image assignment (400) and occupied slug (409). Check that the original page remains unchanged. Verify a direct anonymous S3 request for the test object fails, HTTP redirects to HTTPS and the app port is inaccessible from outside the load balancer. Confirm logout-all revokes both browser sessions for the same account.
 
@@ -45,7 +47,7 @@ In separate browser profiles check anonymous writes (401), missing CSRF (403), a
 
 Start with two healthy instances and normal load. Record UTC and request status once a second, including connection failures. In an approved drill stop the portfolio service on one instance through Session Manager. A process crash alone may trigger a systemd restart. Record the first unhealthy target, last observed error, replacement launch and two healthy targets. Verify a signed-in read and the public page. Compare elapsed time to the 10-minute goal. If the other target degrades, stop the drill and recover service. Collect alarm transitions if they occur.
 
-Create an on-demand backup of the test table and wait for availability. Restore to a new uniquely named table. Wait for ACTIVE, compare counts during a quiet interval, then compare one known portfolio revision and content. Leave production untouched. Record TTL status separately. Use two distinct synthetic versions under a dedicated drill prefix in S3. Retrieve the older version by ID into a separate destination and compare its checksum with the original. Confirm no ongoing dependencies before cleaning up the temporary table, drill object versions and drill backup. Record final credit.
+Create an on-demand backup of the test table and wait for availability. Restore to a new uniquely named table. Wait for ACTIVE, compare counts during a quiet interval, then compare one known portfolio revision and content. Leave production untouched. Record TTL status separately. Use two distinct synthetic versions under a dedicated drill prefix in S3. Retrieve the older version by ID into a separate destination and compare its checksum with the original. Confirm no ongoing dependencies before cleaning up the temporary table, drill object versions and drill backup. Time the drill from the start of recovery until the restored data and previous image are verified. Compare with the 60-minute target. Record final credit.
 
 ## Viva and submission
 
