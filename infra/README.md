@@ -73,7 +73,11 @@ aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names portfoli
   --query 'AutoScalingGroups[0].Instances[].[InstanceId,AvailabilityZone,HealthStatus,LifecycleState]'
 ```
 
-Wait for both targets to pass ALB health checks and verify the new launch template version on both instances. The rolling update pause is a timer, not a guarantee of readiness. Test login, save, publish and a private-window visit. For rollback run scripts/up.sh with the previous uploaded version and repeat the same checks. Keep evidence of the versions and timings.
+Wait for both targets to pass ALB health checks and verify the new launch template version on both instances. The initial stack needs two successful instance signals. Each rolling batch needs its own success within 15 minutes. Both the hello page and application wait for their instance to pass the load balancer check and a local /healthz request before signaling CloudFormation. A failed signal or timeout fails the rollout. Go keeps idle connections open for 75 seconds, longer than the load balancer’s default 60 seconds.
+
+Verify the hello deployment first. Check stack events for both signals, confirm LabRole can describe target health and check /var/log/cloud-init-output.log if bootstrap fails. The helper uses stack membership. If helper installation fails, the fallback attempts a failure signal with the instance profile. Missing permissions can force a timeout. Do not expand lab permissions to bypass a failure.
+
+Test login, save, publish and a private-window visit. For rollback run scripts/up.sh with the previous uploaded version and repeat the same checks. Keep evidence of the versions and timings.
 
 ### Session end
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
@@ -65,23 +66,45 @@ func (s *Storage) Public(ctx context.Context, slug string) (portfolio.Content, e
 }
 
 func (s *Storage) transact(ctx context.Context, ops []write, failures []error) error {
-	_, err := s.DB.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: ops})
-	if err == nil {
-		return nil
-	}
-	var canceled *types.TransactionCanceledException
-	if errors.As(err, &canceled) {
-		for i, r := range canceled.CancellationReasons {
-			if i < len(failures) && aws.ToString(r.Code) == "ConditionalCheckFailed" {
-				return failures[i]
+	// Retry only an explicitly cancelled transaction, with the original conditions.
+	for attempt := 0; ; attempt++ {
+		_, err := s.DB.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: ops})
+		if err == nil {
+			return nil
+		}
+		var canceled *types.TransactionCanceledException
+		conflict := false
+		if errors.As(err, &canceled) {
+			for i, r := range canceled.CancellationReasons {
+				switch aws.ToString(r.Code) {
+				case "None", "":
+				case "ConditionalCheckFailed":
+					if i < len(failures) {
+						return failures[i]
+					}
+				case "TransactionConflict":
+					conflict = true
+				default:
+					return fmt.Errorf("portfolio transaction: %w", err)
+				}
 			}
 		}
+		if !conflict {
+			return fmt.Errorf("portfolio transaction: %w", err)
+		}
+		if attempt > 0 {
+			return portfolio.ErrConflict
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
 	}
-	return fmt.Errorf("portfolio transaction: %w", err)
 }
 
 func (s *Storage) removeSlug(user, slug string) write {
-	return write{Delete: &types.Delete{TableName: &s.table, Key: key("SLUG#"+slug, "PUBLIC"), ConditionExpression: aws.String("ownerId = :owner"), ExpressionAttributeValues: item{":owner": str(user)}}}
+	return write{Delete: &types.Delete{TableName: &s.table, Key: key("SLUG#"+slug, "PUBLIC"), ConditionExpression: aws.String("attribute_not_exists(PK) OR ownerId = :owner"), ExpressionAttributeValues: item{":owner": str(user)}}}
 }
 
 // Save conditionally replaces a draft without modifying its public copy.
@@ -123,7 +146,7 @@ func (s *Storage) writeDraft(ctx context.Context, user string, d portfolio.Draft
 		failures = append(failures, portfolio.ErrConflict)
 	}
 	for _, id := range ids {
-		ops = append(ops, write{ConditionCheck: &types.ConditionCheck{TableName: &s.table, Key: ownerKey(user, "IMAGE#"+id), ConditionExpression: aws.String("attribute_exists(PK) AND attribute_not_exists(removing)")}})
+		ops = append(ops, write{ConditionCheck: &types.ConditionCheck{TableName: &s.table, Key: ownerKey(user, "IMAGE#"+id), ConditionExpression: aws.String("attribute_exists(PK) AND attribute_not_exists(removing) AND attribute_not_exists(uploading)")}})
 		failures = append(failures, portfolio.ErrInvalid)
 	}
 	return s.transact(ctx, ops, failures)
@@ -169,6 +192,15 @@ func (s *Storage) DeleteAllImages(ctx context.Context, user string, v portfolio.
 			return portfolio.ErrStale
 		}
 		for _, row := range page.Items {
+			// Let an in-flight PutObject finish before deleting its key.
+			if _, pending := row["uploading"]; pending {
+				if created, ok := row["createdAt"].(*types.AttributeValueMemberN); ok {
+					ts, err := strconv.ParseInt(created.Value, 10, 64)
+					if err != nil || time.Since(time.Unix(ts, 0)) < time.Minute {
+						return portfolio.ErrCleanup
+					}
+				}
+			}
 			sk, ok := row["SK"].(*types.AttributeValueMemberS)
 			if !ok || len(sk.Value) <= len("IMAGE#") {
 				return portfolio.ErrInvalid

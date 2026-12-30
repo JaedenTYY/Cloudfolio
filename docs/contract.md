@@ -20,9 +20,9 @@ For known routes, switch on the stable code. Display the safe error message. Nev
 | 401 | invalid_credentials, unauthenticated |
 | 403 | csrf_failed |
 | 404 | not_found (includes another owner's image) |
-| 409 | email_taken, revision_conflict, slug_taken, image_in_use, deletion_pending |
+| 409 | email_taken, revision_conflict, upload_conflict, slug_taken, image_in_use, deletion_pending |
 | 412 | precondition_failed |
-| 413 / 415 | too_large / unsupported_media |
+| 413 / 415 | too_large, image_limit / unsupported_media |
 | 500 / 503 | internal_error / unavailable, cleanup_incomplete |
 
 ## Accounts · Wai
@@ -85,20 +85,22 @@ For creation send only the two top-level fields shown above. For subsequent save
 
 The response repeats the portfolio with revision 1 and adds `"draftId":"d1"` and `"publishedSlug":null`. Preview uses the owner's draft. Publish with `{"draftId":"d1","revision":1,"slug":"ada-dev"}`. The response now has revision 2 and publishedSlug "ada-dev". Slugs match `^[a-z0-9]+(-[a-z0-9]+)*$` and are 3–40 characters. Unpublish with `{"draftId":"d1","revision":2}`. Delete at revision 3 with `If-Match: "d1-3"`. A mismatched draft ID or stale revision in If-Match returns 412 precondition_failed.
 
-Revision 0 means create only. Every successful save, publish or unpublish increments the revision. On a stale JSON revision return 409 and keep local edits in React. Never automatically retry with a newer revision. Draft edits leave the live snapshot untouched. Public responses allow only the portfolio fields above, excluding account email, owner ID and session data.
+Revision 0 means create only. Every successful save, publish or unpublish increments the revision. On a stale JSON revision return 409 and keep local edits in React. Never automatically retry with a newer revision. On DynamoDB transaction contention the repository retries once with identical conditions. Persistent contention returns 409 revision_conflict. Draft edits leave the live snapshot untouched. Public responses allow only the portfolio fields above, excluding account email, owner ID and session data.
 
 ## Images · Wai supplies the component and Go operations
 
 | Method and path | Body | Success |
 | --- | --- | --- |
-| POST /images | raw JPEG, PNG or WebP bytes with matching Content-Type | 201 `{"imageId":"img1"}` |
+| POST /images | raw JPEG, PNG or WebP bytes with matching Content-Type | 201 `{"imageId":"img1"}` or 409 upload_conflict for concurrent writes |
 | GET /images/{id} | — | 200 image bytes with stored MIME type |
 | DELETE /images/{id} | — | 204, or 409 if used by draft or live snapshot |
 | GET /public/{slug}/images/{id} | — | 200 image bytes only if referenced by this live snapshot, otherwise 404 |
 
-The React upload component returns the ID to the editor. Cap the request at 2,097,152 bytes before reading. Check actual type and dimensions before full decode. **Proposed limit.** Require positive dimensions, at most 4096 pixels per side and at most 4,000,000 total pixels. Reject either excess with 413 too_large. For example, 2000 × 2000 fits and 3000 × 2000 fails even when compressed below the byte cap. Four million RGBA pixels alone take 16 MB before decoder and encoder buffers. Re-encode to JPEG or PNG to strip metadata. Store in private, versioned S3 at `images/{ownerID}/{imageID}` using random IDs. Write metadata after S3 succeeds. On metadata failure reconcile uncertain writes before removing an orphan. Never return raw S3 keys or accept a user-provided storage path.
+The React upload component returns the ID to the editor. Cap the request at 2,097,152 bytes before reading. Check actual type and dimensions before full decode. **Proposed limit.** Require positive dimensions, at most 4096 pixels per side and at most 4,000,000 total pixels. Reject either excess with 413 too_large. For example, 2000 × 2000 fits and 3000 × 2000 fails even when compressed below the byte cap. Four million RGBA pixels alone take 16 MB before decoder and encoder buffers. Re-encode to JPEG or PNG to strip metadata. Store in private, versioned S3 at `images/{ownerID}/{imageID}` using random IDs. Reserve a pending metadata row before sending bytes to S3. Only mark it ready once S3 succeeds. A pending row cannot be opened, saved or published. Never return raw S3 keys or accept a user-provided storage path.
 
-Proposed Go service operations for the handoff
+Each account may hold 256 images including pending uploads (413 image_limit). Two disjoint snapshots can use 194 images, leaving 62 slots for editing. Each reservation checks the per-owner upload generation. If simultaneous uploads race, one can receive 409 upload_conflict and should retry with a fresh count. The editor discards superseded unsaved uploads. After saving, republishing or withdrawing a page, remove detached images only if neither saved copy references them and the draft version still matches. Each new upload also attempts bounded cleanup of unreferenced images older than 24 hours, including failed reservations. Interrupted removals are eligible for retry immediately. Legacy rows without timestamps are eligible if unreferenced. This is opportunistic cleanup, so inactivity can delay reclamation. The quota counts current metadata rows, not retained S3 versions.
+
+Go storage operations
 
 ```go
 OpenImage(ctx context.Context, ownerID, imageID string) (body io.ReadCloser, contentType string, err error)
@@ -117,7 +119,8 @@ Use the existing DYNAMODB_TABLE_NAME and S3_BUCKET_NAME settings in us-east-1. O
 | Check password and session version | USER#{userId} | PROFILE | email, Argon2id passwordHash, sessionVersion |
 | Authenticate cookie | SESSION#{tokenHash} | SESSION | userId, sessionVersion, csrfToken, expiresAt (Unix seconds, number) |
 | Read or replace draft | USER#{userId} | DRAFT | draftId, revision, portfolio, publishedSlug |
-| List or retrieve images | USER#{userId} | IMAGE#{imageId} | objectKey, contentType, sizeBytes |
+| List or retrieve images | USER#{userId} | IMAGE#{imageId} | objectKey, contentType, sizeBytes, createdAt, optional uploading or removing |
+| Serialize upload reservations | USER#{userId} | UPLOADS | lastUpload |
 | Resolve public page | SLUG#{slug} | PUBLIC | ownerId, portfolio snapshot |
 
 - Register by creating the email lock and profile in one conditional transaction. Concurrent signups for one normalized email yield one winner.

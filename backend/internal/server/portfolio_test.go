@@ -18,7 +18,7 @@ func TestPortfolioBoundary(t *testing.T) {
 		want                      int
 	}{
 		{false, "", "GET", "/api/v1/portfolio", "", 401},
-		{false, "", "GET", "/api/v1/public/INVALID", "", 400},
+		{false, "", "GET", "/api/v1/public/INVALID", "", 404},
 		{true, "", "PUT", "/api/v1/portfolio", "{}", 403},
 		{true, "local-test", "PUT", "/api/v1/portfolio", `{"ownerId":"other","revision":0}`, 400},
 		{true, "local-test", "PUT", "/api/v1/portfolio", "{} {}", 400},

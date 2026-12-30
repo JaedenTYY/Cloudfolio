@@ -78,6 +78,7 @@ it("validates, previews and replaces images before saving the final ID", async (
     .mockResolvedValueOnce(json(draft))
     .mockResolvedValueOnce(json({ imageId: "first" }, 201))
     .mockResolvedValueOnce(json({ imageId: "pic" }, 201))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
     .mockResolvedValueOnce(json({ ...draft, revision: 2 }));
   render(<App />);
   const upload = await screen.findByLabelText("Upload image");
@@ -110,7 +111,9 @@ it("validates, previews and replaces images before saving the final ID", async (
   );
   fireEvent.click(screen.getByText("Save draft"));
   await screen.findByText("Draft saved.");
-  expect(String(mock.mock.calls[4][1]?.body)).toContain('"imageId":"pic"');
+  expect(mock.mock.calls[4][0]).toBe("/api/v1/images/first");
+  expect(mock.mock.calls[4][1]?.method).toBe("DELETE");
+  expect(String(mock.mock.calls[5][1]?.body)).toContain('"imageId":"pic"');
 });
 
 it("publishes the current version and links the public page", async () => {
@@ -138,4 +141,34 @@ it("fetches only public data on a direct visit", async () => {
   render(<App />);
   expect(await screen.findByText("Ada")).toBeInTheDocument();
   expect(mock.mock.calls.map((c) => c[0])).toEqual(["/api/v1/public/ada"]);
+});
+
+it("keeps the edited public address when saving a draft", async () => {
+  const old = { ...draft, publishedSlug: "older-name" };
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(user))
+    .mockResolvedValueOnce(json(old))
+    .mockResolvedValueOnce(json({ ...old, revision: 2 }));
+  render(<App />);
+  const address = await screen.findByLabelText("Public address");
+  fireEvent.change(address, { target: { value: "new-name" } });
+  fireEvent.change(screen.getByLabelText("Display name"), {
+    target: { value: "Grace" },
+  });
+  fireEvent.click(screen.getByText("Save draft"));
+  await screen.findByText("Draft saved.");
+  expect(address).toHaveValue("new-name");
+  expect(screen.getByText(/View \/p/)).toHaveAttribute("href", "/p/older-name");
+});
+
+it("ends an expired local session without asking for a password", async () => {
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(user))
+    .mockResolvedValueOnce(json(draft))
+    .mockResolvedValueOnce(json({ code: "unauthenticated" }, 401));
+  render(<App />);
+  await screen.findByLabelText("Display name");
+  fireEvent.click(screen.getByLabelText("Account"));
+  fireEvent.click(screen.getByText("Sign out"));
+  expect(await screen.findByText("Welcome back")).toBeInTheDocument();
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ApiError,
   imagePath,
@@ -90,15 +90,35 @@ export default function Editor({
   const [preview, setPreview] = useState(false);
   const [skills, setSkills] = useState("");
   const [reload, setReload] = useState(0);
+  const staged = useRef(new Set<string>());
+  useEffect(() => {
+    // Discard only uploads from this editor that were never saved.
+    for (const id of staged.current) {
+      if (
+        p.profile.imageId === id ||
+        p.projects.some((project) => project.imageId === id)
+      )
+        continue;
+      staged.current.delete(id);
+      void request(
+        "images/" + encodeURIComponent(id),
+        "DELETE",
+        undefined,
+        session,
+      ).catch(() => {
+        /* The server reclaims abandoned uploads later. */
+      });
+    }
+  }, [p, session]);
   const dirty = p !== (draft?.portfolio ?? blank);
   const version: Version = draft
     ? { revision: draft.revision, draftId: draft.draftId }
     : { revision: 0 };
-  function apply(d?: Draft) {
+  function apply(d?: Draft, address = d?.publishedSlug ?? "") {
     setDraft(d);
     setP(d?.portfolio ?? blank);
     setSkills(d?.portfolio.skills.join(", ") ?? "");
-    setSlug(d?.publishedSlug ?? "");
+    setSlug(address);
     setPending(undefined);
     setLoaded(true);
   }
@@ -155,12 +175,16 @@ export default function Editor({
       setError("Choose an image under 2 MB.");
       return;
     }
-    void run(async () =>
-      put(
-        (await request<{ imageId: string }>("images", "POST", file, session))
-          .imageId,
-      ),
-    );
+    void run(async () => {
+      const { imageId } = await request<{ imageId: string }>(
+        "images",
+        "POST",
+        file,
+        session,
+      );
+      staged.current.add(imageId);
+      put(imageId);
+    });
   }
   function save() {
     void run(async () => {
@@ -170,7 +194,8 @@ export default function Editor({
         { ...version, portfolio: p },
         session,
       );
-      apply(d);
+      staged.current.clear();
+      apply(d, slug);
       setNotice("Draft saved.");
     });
   }
@@ -202,6 +227,7 @@ export default function Editor({
         session,
         pending ?? version,
       );
+      staged.current.clear();
       apply();
       setNotice("Portfolio deleted.");
     });
@@ -209,7 +235,18 @@ export default function Editor({
   function logout(all: boolean) {
     if (dirty && !confirm("Discard unsaved edits and sign out?")) return;
     void run(async () => {
-      await request(all ? "logout-all" : "logout", "POST", undefined, session);
+      try {
+        await request(
+          all ? "logout-all" : "logout",
+          "POST",
+          undefined,
+          session,
+        );
+      } catch (e) {
+        // An expired session is already signed out here. Other sessions may still exist.
+        if (all || !(e instanceof ApiError && e.code === "unauthenticated"))
+          throw e;
+      }
       onSession(null);
     });
   }

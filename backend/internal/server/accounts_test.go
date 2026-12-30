@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/jaedentyy/cloudfolio/backend/internal/config"
@@ -129,6 +130,23 @@ func TestAccountAndImageLocal(t *testing.T) {
 	call("POST", "logout-all", "", 403)
 	csrf = original
 	cookie = second
+	// Replacing a draft image preserves the public copy until republish.
+	next := call("POST", "images", img.String(), 201)["imageId"].(string)
+	save := func(rev int, image string) {
+		call("PUT", "portfolio", fmt.Sprintf(`{"draftId":"%s","revision":%d,"portfolio":{"profile":{"displayName":"Ada","headline":"","imageId":%s},"bio":"","skills":[],"experience":[],"education":[],"projects":[],"links":[]}}`, draft["draftId"], rev, image), 200)
+	}
+	save(2, `"`+next+`"`)
+	call("GET", "public/"+slug+"/images/"+id, "", 200)
+	call("POST", "portfolio/publish", `{"draftId":"`+draft["draftId"].(string)+`","revision":3,"slug":"`+slug+`"}`, 200)
+	call("GET", "images/"+id, "", 404)
+	call("GET", "public/"+slug+"/images/"+next, "", 200)
+	save(4, "null")
+	call("POST", "portfolio/unpublish", `{"draftId":"`+draft["draftId"].(string)+`","revision":5}`, 200)
+	call("GET", "images/"+next, "", 404)
+	private := call("POST", "images", img.String(), 201)["imageId"].(string)
+	save(6, `"`+private+`"`)
+	save(7, "null")
+	call("GET", "images/"+private, "", 404)
 	call("POST", "logout-all", "", 204)
 	cookie = first
 	call("GET", "me", "", 401)

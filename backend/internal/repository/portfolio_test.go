@@ -103,6 +103,20 @@ func TestPortfolioLocal(t *testing.T) {
 	if _, err = svc.Public(ctx, slug); err != portfolio.ErrMissing {
 		t.Fatal("old slug still live", err)
 	}
+	// A missing public row must not prevent the owner from repairing it.
+	_, err = db.DB.DeleteItem(ctx, &dynamodb.DeleteItemInput{TableName: &cfg.DynamoDBTableName, Key: map[string]types.AttributeValue{
+		"PK": &types.AttributeValueMemberS{Value: "SLUG#" + other}, "SK": &types.AttributeValueMemberS{Value: "PUBLIC"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err = svc.Publish(ctx, a, d.Version, &other)
+	if err != nil {
+		t.Fatalf("repair missing snapshot: %v", err)
+	}
+	if _, err = svc.Public(ctx, other); err != nil {
+		t.Fatal(err)
+	}
 	d, err = svc.Publish(ctx, a, d.Version, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -136,5 +150,48 @@ func TestPortfolioLocal(t *testing.T) {
 	}
 	if _, err = db.Draft(ctx, a); err != portfolio.ErrMissing {
 		t.Fatal("draft still exists", err)
+	}
+}
+
+func TestUploadReservationLocal(t *testing.T) {
+	if os.Getenv("DYNAMODB_ENDPOINT") == "" {
+		t.Skip("requires DynamoDB Local")
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	db, err := repository.NewStorage(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.InitLocalTable(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var writes atomic.Int32
+	bucket := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writes.Add(1)
+		http.Error(w, "failed", 400)
+	}))
+	defer bucket.Close()
+	db.S3 = s3.New(s3.Options{Region: cfg.AWSRegion, UsePathStyle: true, BaseEndpoint: &bucket.URL, Credentials: credentials.NewStaticCredentialsProvider(rand.Text(), rand.Text(), "")})
+	user := rand.Text()
+	if err = db.SaveImage(ctx, user, "pending", "image/png", []byte("test"), ""); err == nil {
+		t.Fatal("expected S3 failure")
+	}
+	if err = db.SaveImage(ctx, user, "racing", "image/png", []byte("test"), ""); err != portfolio.ErrConflict {
+		t.Fatalf("stale reservation: %v", err)
+	}
+	rows, last, err := db.Inventory(ctx, user)
+	if err != nil || len(rows) != 1 || last != "pending" || rows[0].Created == 0 || writes.Load() != 1 {
+		t.Fatalf("reservation lost or duplicate upload: %+v, %v", rows, err)
+	}
+	if _, _, err = db.OpenImage(ctx, user, "pending"); err != portfolio.ErrMissing {
+		t.Fatalf("pending upload visible: %v", err)
+	}
+	if err = db.Save(ctx, user, portfolio.Draft{Version: portfolio.Version{ID: "d", Revision: 1}}, []string{"pending"}); err != portfolio.ErrInvalid {
+		t.Fatalf("pending upload accepted: %v", err)
 	}
 }

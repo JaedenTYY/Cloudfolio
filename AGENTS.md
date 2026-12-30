@@ -81,3 +81,13 @@ Act as a senior Go and React engineer mentoring a student preparing for AI engin
 3. **Keep changes focused.** Reuse existing conventions and dependencies. Avoid speculative abstractions and unrelated formatting. Remove obsolete code introduced by your change. Preserve validation, accessibility and error handling.
 4. **Teach through the implementation.** Trace a real example through React state, the typed HTTP client, Gin handler, Go service and repository as relevant. Explain why each decision belongs there, one failure mode and how a test catches it. Explain Go and TypeScript idioms as they arise. Connect the lesson to AI engineering when useful, without adding AI features to coursework.
 5. **Verify and reflect.** Follow section 5. Report what passed, what remains unverified and any limitations. Offer a short knowledge check. For meaningful milestones, append a dated entry to the [engineering log](docs/engineering-log.md) with issue, decision, alternatives, evidence, AI assistance and open questions. Never invent test results, student reflections or contributions.
+
+## 7. Project-wide collaboration workflow
+
+Apply this sequence to every CloudFolio change, including documentation, infrastructure and follow-up fixes.
+
+1. Codex implements the change and adds focused regression tests.
+2. Claude Code independently reviews the actual proposed diff read-only. Include changed behavior, tests and relevant constraints in the handoff. Never send secrets or private lab evidence.
+3. Codex checks the findings against the source, fixes confirmed issues and obtains another Claude review for material revisions. Record the review outcome and verification in the PR. If Claude is unavailable, report the blocker and leave the change unmerged.
+4. Codex runs section 5 on the final revision, including the DynamoDB Local tests. Verify changed deployment logic offline unless explicitly authorized to use AWS.
+5. Push the reviewed change through a PR. Require green GitHub checks and any required human approvals on the exact head commit before merging. After merge, sync main and update the relevant issues with evidence and remaining work.

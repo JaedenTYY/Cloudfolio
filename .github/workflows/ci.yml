@@ -48,8 +48,25 @@ jobs:
           version: v2.16
           working-directory: backend
 
-      - name: Run unit tests
-        run: go test -race -v ./...
+      - name: Start disposable DynamoDB Local
+        run: |
+          docker run -d --rm -p 127.0.0.1:18000:8000 amazon/dynamodb-local -jar DynamoDBLocal.jar -sharedDb -inMemory
+          for i in {1..30}; do
+            if curl -s --max-time 2 http://127.0.0.1:18000 >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+
+      - name: Run unit and storage integration tests
+        env:
+          DYNAMODB_ENDPOINT: http://127.0.0.1:18000
+          AWS_EC2_METADATA_DISABLED: "true"
+        run: |
+          go test -race -count=1 -v ./... | tee "$RUNNER_TEMP/go-tests.log"
+          for test in TestPortfolioLocal TestAccountAndImageLocal TestUploadReservationLocal; do
+            grep -F -- "--- PASS: $test (" "$RUNNER_TEMP/go-tests.log"
+          done
+        shell: bash
 
   frontend:
     name: Frontend (React + TypeScript)
@@ -129,3 +146,5 @@ jobs:
 
           curl -fsS http://127.0.0.1:18080/healthz | grep -q '"status":"ok"'
           curl -fsS http://127.0.0.1:18080/ | grep -q 'CloudFolio'
+          test "$(curl -sS -o "$RUNNER_TEMP/missing.json" -w '%{http_code}' http://127.0.0.1:18080/api/missing)" = 404
+          grep -q '"error":"not found"' "$RUNNER_TEMP/missing.json"

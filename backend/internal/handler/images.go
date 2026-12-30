@@ -59,6 +59,14 @@ func (h Images) Serve(c *gin.Context) {
 		c.JSON(409, gin.H{"code": err.Error(), "error": "Image is in use or deletion is pending."})
 		return
 	}
+	if c.Request.Method == http.MethodPost && err == portfolio.ErrConflict {
+		c.JSON(409, gin.H{"code": "upload_conflict", "error": "Another upload changed the image list. Please try the upload again."})
+		return
+	}
+	if err == service.ErrImageLimit {
+		c.JSON(413, gin.H{"code": "image_limit", "error": "This account has reached its 256-image limit. Remove unused images before uploading."})
+		return
+	}
 	if err == portfolio.ErrLarge {
 		c.JSON(413, gin.H{"code": "too_large", "error": "Use at most 2 MB, 4096 pixels per side and 4 million pixels in total."})
 		return

@@ -20,9 +20,6 @@ Parameters:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
 
-Conditions:
-  UseHello: !Equals [!Ref AppVersion, hello]
-
 Rules:
   LabRegion:
     Assertions:
@@ -100,30 +97,42 @@ Resources:
               - { Key: Name, Value: portfolio-app }
               - { Key: Version, Value: !Ref AppVersion }
         UserData:
-          Fn::Base64: !If
-            - UseHello
-            - |
-              #!/bin/bash
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            set -euo pipefail
+            if [[ ! -x /opt/aws/bin/cfn-signal ]] && ! dnf install -y aws-cfn-bootstrap; then
+              aws cloudformation signal-resource --stack-name "${AWS::StackName}" --logical-resource-id Asg --unique-id "$(hostname)" --status FAILURE --region ${AWS::Region}
+              exit 1
+            fi
+            trap '/opt/aws/bin/cfn-signal -e $? --stack ${AWS::StackName} --resource Asg --region ${AWS::Region}' EXIT
+            TOKEN=$(curl --max-time 5 -fsS -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+            ID=$(curl --max-time 5 -fsS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
+            if [[ "${AppVersion}" == hello ]]; then
               mkdir -p /opt/hello && cd /opt/hello
-              TOKEN=$(curl --max-time 5 -fsS -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
-              ID=$(curl --max-time 5 -fsS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
               AZ=$(curl --max-time 5 -fsS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/availability-zone)
               echo "<h1>Hello from $ID in $AZ</h1>" > index.html
               echo ok > healthz
               systemd-run --unit=hello --working-directory=/opt/hello python3 -m http.server 8080
-            - !Sub |
-              #!/bin/bash -xe
+            else
               aws s3 cp "s3://portfolio-media-${AWS::AccountId}/releases/${AppVersion}/startup.sh" /root/startup.sh --region ${AWS::Region}
               bash /root/startup.sh "portfolio-media-${AWS::AccountId}" "${AppVersion}"
+            fi
+            aws elbv2 wait target-in-service --target-group-arn "${TargetGroup}" --targets "Id=$ID" --region ${AWS::Region}
+            curl --max-time 5 -fsS http://127.0.0.1:8080/healthz >/dev/null
 
   Asg:
     Type: AWS::AutoScaling::AutoScalingGroup
     DependsOn: [HttpsListener, HttpListener]
+    CreationPolicy:
+      ResourceSignal:
+        Count: 2
+        Timeout: PT15M
     UpdatePolicy:
       AutoScalingRollingUpdate:
         MinInstancesInService: 2
         MaxBatchSize: 1
-        PauseTime: PT3M
+        WaitOnResourceSignals: true
+        PauseTime: PT15M
         SuspendProcesses: [HealthCheck, ReplaceUnhealthy, AZRebalance, AlarmNotification, ScheduledActions]
     Properties:
       AutoScalingGroupName: portfolio-asg

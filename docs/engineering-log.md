@@ -53,3 +53,11 @@ The [group report](group-report.md), [lab record](lab-evidence.md), [Jaeden note
 ## 2026-12-30 · #2, #10, #14, #18 and #19 · Jaeden’s local verification
 
 Codex built revision 89959ab, verified native port 8080 over IPv6 and measured three Linux restart trials. Moto exercised DynamoDB backup and isolated restore plus retrieval of an older S3 object version. See the [results](lab-evidence.md) and [individual draft](jaeden-report.md). Personal reflection and real AWS timings require separate evidence. No live infrastructure changed.
+
+## 2026-12-30 · #31 · Claude Code review follow-up
+
+Codex implemented fixes from Claude Code's review of #22–30. The workflow now records an independent read-only Claude review before Codex verifies the change and merges the checked PR. Claude reviewed the editor, API, rollout, CI and storage changes in two batches. Follow-ups included upload-specific conflict feedback, a CI check for the reservation test, recovery when a public row is missing and prompt retry of interrupted removals.
+
+The repository reserves metadata before S3 writes so an interrupted upload remains discoverable. Cleanup protects both saved copies and checks the draft version again before removal. A bounded pass on later uploads avoids adding a scheduler to the lab. The trade-off is that inactive accounts may retain unused images. CloudFormation now waits for instance readiness instead of advancing after a fixed delay.
+
+Local checks covered DynamoDB Local, simulated S3, the built React editor in Chromium, race tests, lint and build. Offline template checks simulated hello and application success, boot failure, unhealthy targets, local health failure and helper installation failure. No AWS resources changed. Verify actual signals, lab permissions and rollback under #12 and #14.
