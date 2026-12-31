@@ -103,3 +103,9 @@ Local Chromium checks covered keyboard navigation, long content at 320–1640 px
 Codex replaced the free-text Period input with a shared React picker for Experience and Education. Each month has an integer index so the editor can compare dates without introducing time zones or an arbitrary day. The existing string keeps older portfolios readable and lets the public page and résumé use the same dates without a database migration. A structured API would be useful if the server ever needs to sort entries by date.
 
 The desktop workspace uses 90% of its previous width, capped at 1,296 px. Tighter spacing and fewer nested panels leave the text and mobile controls readable. A local Chromium walkthrough covered nine widths from 320 to 1,640 px, keyboard dismissal, save and reload, publication and résumé export. Check the year selector on a physical phone during the deployment rehearsal.
+
+## 2026-12-31 · #48 · Editing longer text
+
+Codex removed the visible revision counter and duplicate save banner. The toolbar announces unsaved changes and briefly confirms a save. React still sends the revision to Go so a stale tab cannot overwrite newer work.
+
+Bio and project descriptions start at two lines. CSS sizes them to their contents. A ResizeObserver handles wrapping and reopened sections in browsers without that CSS feature. Chromium checks at seven widths covered native sizing and a simulated fallback. A sample bio grew from 64 to 184 px and shrank to 64 px after deletion. The long preview exposed a keyboard scrolling issue, so it now accepts focus and Page Down. Mobile and desktop accessibility scans passed after the fix. Physical phone testing remains part of rehearsal.

@@ -57,7 +57,6 @@ const icons = {
   ),
   upload: <path d="M12 16V3m-5 5 5-5 5 5M3 15v3q0 3 3 3h12q3 0 3-3v-3" />,
   file: <path d="M5 2h9l5 5v15H5ZM14 2v6h5M9 12h6m-6 4h6" />,
-  check: <path d="m4 12 5 5L20 6" />,
 };
 
 export function Icon({ name }: { name: keyof typeof icons }) {
