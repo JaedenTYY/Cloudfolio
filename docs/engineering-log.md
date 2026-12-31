@@ -89,3 +89,11 @@ Go tests covered signature verification, expiry, rejection of weak sign-ups and 
 Codex added display-name suggestions and local QR generation. A suggestion is provisional until the existing Go publish transaction claims the address. Sharing uses the server-confirmed address so a rejected rename cannot give a visitor a draft URL. The PNG is generated in the browser to avoid an external QR service.
 
 Claude Code audited the UI and flagged distant feedback, silent address changes, small touch targets, heading levels, account menu behavior and inconsistent page styles. Codex addressed those findings. Chromium verified clipboard fallback, same-name conflicts, cancelled and successful renames and withdrawal. An independent decoder read the link from the downloaded PNG. Automated accessibility checks found no violations on the tested sign-in, editor, mobile preview and status views. Confirm phone scanning on the actual HTTPS origin during #16.
+
+## 2026-12-31 · #44 · Design polish and link previews
+
+Codex applied the supplied design checklist to the existing React and Tailwind components. Shared colors, aligned columns, a consistent icon set and visible focus rings carry across the editor, sharing, sign-in and status views. The published page and private preview still use the same renderer. The résumé keeps its print-specific type and spacing. Short transitions run only when reduced motion is off.
+
+The Go SPA handler supplies absolute image links in the initial HTML for crawlers. A single 1200 × 630 branded card avoids database calls and keeps personal details out of link previews. It uses the CloudFolio logo and the landscape from the sign-in page. If the branding changes, update the favicon and preview PNG together.
+
+Local Chromium checks covered keyboard navigation, long content at 320–1640 px, clipboard fallback, QR decoding, résumé download and the preview image without JavaScript. Go tests cover local HTTP, direct TLS and TLS termination at the load balancer. Verify the card on the public HTTPS domain after deployment.

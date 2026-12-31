@@ -5,6 +5,7 @@ import {
   fireEvent,
   cleanup,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
 import App from "./App";
@@ -306,6 +307,27 @@ it("keeps the live link on a cancelled or taken rename, then changes and removes
   expect(screen.queryByText("Copy live link")).toBeNull();
 });
 
+it("keeps toolbar controls named and returns focus when dismissing the account menu", async () => {
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(user))
+    .mockResolvedValueOnce(json(draft));
+  render(<App />);
+  expect(await screen.findByRole("link", { name: "Share" })).toHaveAttribute(
+    "href",
+    "#share",
+  );
+  expect(
+    screen.getByRole("button", { name: "Create résumé PDF" }),
+  ).toBeEnabled();
+  const account = screen.getByLabelText("Account");
+  fireEvent.click(account);
+  const logout = screen.getByRole("button", { name: "Sign out" });
+  logout.focus();
+  fireEvent.keyDown(logout, { key: "Escape" });
+  expect(account).toHaveFocus();
+  expect(account.closest("details")).not.toHaveAttribute("open");
+});
+
 it("publishes the current version and links the public page", async () => {
   const mock = vi
     .spyOn(globalThis, "fetch")
@@ -538,7 +560,7 @@ it("replaces a failed public image without requesting a private image", async ()
       json({ ...p, profile: { ...p.profile, imageId: "img1" } }),
     );
   render(<App />);
-  const image = await screen.findByAltText("");
+  const image = within(await screen.findByRole("article")).getByAltText("");
   expect(image).toHaveAttribute("src", "/api/v1/public/ada/images/img1");
   fireEvent.error(image);
   expect(screen.getByText("Image unavailable")).toBeInTheDocument();

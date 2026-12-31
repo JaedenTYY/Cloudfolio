@@ -1,57 +1,16 @@
 import { useState } from "react";
 import { request, message, type Session } from "./lib/api";
 import { passwordStrength } from "./lib/password";
-
-function Icon({ name }: { name: "mail" | "lock" | "show" | "hide" | "arrow" }) {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {name === "mail" && (
-        <>
-          <rect x="2" y="4.5" width="20" height="15" rx="3" />
-          <path d="m3 6 9 7 9-7" />
-        </>
-      )}
-      {name === "lock" && (
-        <>
-          <rect x="4" y="10" width="16" height="11" rx="2.5" />
-          <path d="M7.5 10V7a4.5 4.5 0 1 1 9 0v3M12 15v2" />
-        </>
-      )}
-      {name === "arrow" && <path d="M4 12h16m-6-6 6 6-6 6" />}
-      {(name === "show" || name === "hide") && (
-        <>
-          <path d="M2 12S6 5 12 5s10 7 10 7-4 7-10 7S2 12 2 12Z" />
-          <circle cx="12" cy="12" r="3" />
-          {name === "hide" && <path d="M3 3l18 18" />}
-        </>
-      )}
-    </svg>
-  );
-}
+import { Icon } from "./Icon";
 
 function Meter({ level, hint }: ReturnType<typeof passwordStrength>) {
   return (
     <div id="password-guidance" className="mt-3 text-sm" aria-live="polite">
       <div className="flex items-center justify-between">
-        <span className="text-stone-600">Password strength</span>
+        <span className="text-muted">Password strength</span>
         <strong
           className={
-            [
-              "text-stone-500",
-              "text-red-700",
-              "text-amber-800",
-              "text-emerald-800",
-            ][level]
+            ["text-muted", "text-red-700", "text-amber-800", "text-leaf"][level]
           }
         >
           {["", "Weak", "Fair", "Strong"][level]}
@@ -77,7 +36,7 @@ function Meter({ level, hint }: ReturnType<typeof passwordStrength>) {
           />
         ))}
       </div>
-      <p className="min-h-10 text-[.82rem] leading-5 text-stone-600">{hint}</p>
+      <p className="min-h-10 text-sm leading-5 text-muted">{hint}</p>
     </div>
   );
 }
@@ -102,7 +61,7 @@ export function Login({
 
   return (
     <form
-      className="w-full max-w-[25rem] text-[#153d34]"
+      className="w-full max-w-[25rem] text-pine"
       onSubmit={async (e) => {
         e.preventDefault();
         if (busy || (strength && strength.level < 2)) return;
@@ -141,7 +100,7 @@ export function Login({
             ? "Join CloudFolio"
             : "Welcome back"}
       </h1>
-      <p className="mt-3 text-stone-600">
+      <p className="mt-3 text-muted">
         {email
           ? "Your session ended. Your unsaved edits are still here."
           : register
@@ -152,7 +111,7 @@ export function Login({
         <div>
           <label htmlFor="auth-email">Email</label>
           <div className="relative mt-2">
-            <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-stone-500">
+            <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted">
               <Icon name="mail" />
             </span>
             <input
@@ -168,14 +127,14 @@ export function Login({
                 setError("");
               }}
               readOnly={!!email}
-              className="h-[3.25rem] rounded-xl pl-12 read-only:bg-stone-100"
+              className="h-[3.25rem] rounded-xl pl-12 read-only:bg-canvas"
             />
           </div>
         </div>
         <div>
           <label htmlFor="auth-password">Password</label>
           <div className="relative mt-2">
-            <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-stone-500">
+            <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted">
               <Icon name="lock" />
             </span>
             <input
@@ -197,7 +156,7 @@ export function Login({
               className="h-[3.25rem] rounded-xl px-12"
             />
             <button
-              className="absolute top-1/2 right-1 grid size-11 -translate-y-1/2 place-items-center rounded-lg text-stone-500 hover:text-emerald-900"
+              className="absolute top-1/2 right-1 grid size-11 -translate-y-1/2 place-items-center rounded-lg text-muted hover:text-pine"
               type="button"
               aria-label={visible ? "Hide password" : "Show password"}
               onClick={() => setVisible(!visible)}
@@ -223,7 +182,7 @@ export function Login({
           {!busy && <Icon name="arrow" />}
         </button>
       </fieldset>
-      <p className="mt-3 text-center text-xs text-stone-600">
+      <p className="mt-3 text-center text-sm text-muted">
         Sessions expire after one hour.
       </p>
       {onCancel ? (
@@ -236,7 +195,7 @@ export function Login({
           Back to sign in
         </button>
       ) : (
-        <p className="mt-7 border-t border-stone-200 pt-6 text-center text-sm text-stone-600">
+        <p className="mt-7 border-t border-line pt-6 text-center text-sm text-muted">
           {register ? "Already have an account?" : "New to CloudFolio?"}{" "}
           <button
             type="button"

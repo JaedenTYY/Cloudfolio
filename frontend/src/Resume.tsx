@@ -79,21 +79,23 @@ export default function Resume({
     }
   }
   return (
-    <main className="mx-auto grid max-w-6xl items-start gap-7 px-4 py-8 lg:grid-cols-[18rem_1fr] print:block print:max-w-none print:p-0">
+    <main className="mx-auto grid max-w-6xl items-start grid-cols-[minmax(0,1fr)] gap-7 px-4 py-8 lg:grid-cols-[18rem_minmax(0,1fr)] print:block print:max-w-none print:p-0">
       <fieldset
         disabled={busy}
-        className="grid min-w-0 gap-5 rounded-2xl border border-stone-200 bg-white p-6 lg:sticky lg:top-6 print:hidden"
+        className="panel grid gap-5 p-5 lg:sticky lg:top-6 print:hidden"
       >
         <button
           autoFocus
-          className="action justify-self-start"
+          className="action min-h-11 justify-self-start"
           onClick={onBack}
         >
           ← Back to editor
         </button>
         <div>
-          <h1 className="font-serif text-3xl">Résumé PDF</h1>
-          <p className="mt-2 text-sm text-stone-600">
+          <h1 className="font-serif text-3xl tracking-tight text-pine">
+            Résumé PDF
+          </h1>
+          <p className="mt-2 text-sm text-muted">
             This private preview includes unsaved edits. Exporting won’t save or
             publish your draft.
           </p>
@@ -106,7 +108,7 @@ export default function Resume({
             value={contact}
             onChange={(e) => setContact(e.target.value)}
           />
-          <span className="text-xs font-normal text-stone-600">
+          <span className="text-sm font-normal text-muted">
             Cleared when you return to the editor.
           </span>
         </label>
@@ -171,18 +173,18 @@ export default function Resume({
       </fieldset>
       <article
         aria-label="Résumé preview"
-        className="resume-preview min-w-0 bg-white p-6 font-[Arial,Heiti_SC,Songti_SC,sans-serif] text-[11pt] leading-snug text-stone-900 shadow-sm [overflow-wrap:anywhere] sm:p-14 print:p-0 print:shadow-none"
+        className="resume-preview min-w-0 bg-white p-6 font-[Arial,Heiti_SC,Songti_SC,sans-serif] text-[11pt] leading-snug text-stone-900 shadow-panel [overflow-wrap:anywhere] sm:p-14 print:p-0 print:shadow-none"
       >
         <header className="break-inside-avoid border-b-2 border-emerald-900 pb-4">
           <h2 className="text-[24pt] font-bold leading-tight">{data.name}</h2>
           {data.headline && (
-            <p className="mt-1 text-[14pt] text-emerald-900">{data.headline}</p>
+            <p className="mt-1 text-[14pt] text-pine">{data.headline}</p>
           )}
           {data.contact && <p className="mt-2">{data.contact}</p>}
         </header>
         {selected.map(({ heading, rows }) => (
           <section key={heading} className="mt-5">
-            <h3 className="break-after-avoid border-b border-stone-300 pb-1 text-[13pt] font-bold text-emerald-900">
+            <h3 className="break-after-avoid border-b border-stone-300 pb-1 text-[13pt] font-bold text-pine">
               {heading}
             </h3>
             {rows.map(([title, text], i) => (
