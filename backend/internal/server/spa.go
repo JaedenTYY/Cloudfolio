@@ -17,8 +17,10 @@ import (
 func spaFallbackHandler(distFS fs.FS, behindTLS bool) gin.HandlerFunc {
 	hasAssets := web.HasBuiltAssets(distFS)
 	var fileServer http.Handler
+	var packed map[string][]byte
 	if hasAssets {
 		fileServer = http.FileServer(http.FS(distFS))
+		packed = gzipAssets(distFS)
 	}
 
 	return func(c *gin.Context) {
@@ -49,6 +51,9 @@ func spaFallbackHandler(distFS fs.FS, behindTLS bool) gin.HandlerFunc {
 			if info, err := fs.Stat(distFS, relPath); err == nil && !info.IsDir() {
 				if strings.HasPrefix(relPath, "assets/") {
 					c.Header("Cache-Control", "public, max-age=31536000, immutable")
+				}
+				if serveGzip(c.Writer, c.Request, relPath, packed) {
+					return
 				}
 				c.Request.URL.Path = "/" + relPath
 				fileServer.ServeHTTP(c.Writer, c.Request)
