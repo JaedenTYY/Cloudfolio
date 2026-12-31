@@ -59,7 +59,7 @@ func (h Accounts) Credentials(c *gin.Context) {
 	case portfolio.ErrInvalid:
 		c.JSON(400, gin.H{"code": "invalid_input", "error": "Enter a valid email and password."})
 	case service.ErrWeakPassword:
-		c.JSON(400, gin.H{"code": "weak_password", "error": "Use at least 15 characters. Avoid your email, common passwords and repeated patterns. Maximum 256 bytes."})
+		c.JSON(400, gin.H{"code": "weak_password", "error": "Use at least 8 characters. Avoid your email, common passwords and repeated patterns. Maximum 256 bytes."})
 	case repository.ErrEmail:
 		c.JSON(409, gin.H{"code": "email_taken", "error": "Email already registered."})
 	case service.ErrCredentials:

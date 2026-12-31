@@ -66,12 +66,12 @@ func TestExpiredSession(t *testing.T) {
 
 func TestPasswordPolicy(t *testing.T) {
 	const email = "ada@example.org"
-	for _, password := range []string{"short", "   only fourteen  ", "Password12345678!", "aaaaaaaabbbbbbbb", "lemonlemonlemon", strings.ToUpper(email), strings.Repeat("🐿", 65), "一二三四五六七八九十中文字符"} {
+	for _, password := range []string{"short", "   sevench  ", "password1", "Password12345678!", "aaaaaaaabbbbbbbb", "lemonlemonlemon", strings.ToUpper(email), strings.Repeat("🐿", 65), "一二三四五六七"} {
 		if _, _, err := (Accounts{}).Credentials(t.Context(), email, password, true); err != ErrWeakPassword {
 			t.Errorf("expected weak password error, got %v", err)
 		}
 	}
-	for _, password := range []string{"maple river orchard", "一二三四五六七八九十中文字符好", strings.Repeat("x", 249) + "orchard"} {
+	for _, password := range []string{"maple river orchard", "maple-42", "一二三四五六七八", strings.Repeat("x", 249) + "orchard"} {
 		if weakPassword(password, email) {
 			t.Error("valid passphrase rejected")
 		}
