@@ -52,14 +52,16 @@ export default function App() {
   if (health) return <Health />;
   if (error)
     return (
-      <main className="m-auto max-w-md p-10">
-        <Brand />
-        <p role="alert" className="my-8">
-          {error}
-        </p>
-        <button className="secondary" onClick={() => location.reload()}>
-          Try again
-        </button>
+      <main className="grid min-h-svh place-items-center p-6">
+        <section className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-8 shadow-sm">
+          <Brand />
+          <div role="alert">
+            <h1 className="my-6 font-serif text-3xl">{error}</h1>
+          </div>
+          <button className="secondary" onClick={() => location.reload()}>
+            Try again
+          </button>
+        </section>
       </main>
     );
   if (slug && page)
@@ -73,13 +75,16 @@ export default function App() {
     );
   if (user === undefined)
     return (
-      <main className="grid min-h-screen place-items-center" role="status">
-        Opening CloudFolio…
+      <main className="grid min-h-svh place-content-center justify-items-center gap-3">
+        <Brand />
+        <p role="status" className="text-sm text-stone-600">
+          Opening CloudFolio…
+        </p>
       </main>
     );
   if (user) return <Editor session={user} onSession={setUser} />;
   return (
-    <main className="grid min-h-svh bg-[#fcfbf6] p-3 md:grid-cols-2 md:p-5">
+    <main className="grid min-h-svh p-3 md:grid-cols-2 md:p-5">
       <section className="relative flex min-h-36 flex-col overflow-hidden rounded-3xl bg-gradient-to-b from-[#c1ded6] to-[#f9e4c1] px-6 py-5 md:min-h-[660px] md:px-[9%] md:py-10">
         <img
           src={valley}
@@ -90,11 +95,11 @@ export default function App() {
           <Brand />
         </div>
         <div className="relative mt-[clamp(2rem,8vh,8rem)] hidden md:block">
-          <h2 className="font-serif text-[clamp(2.75rem,min(5vw,8vh),5.8rem)] leading-[1.01] tracking-[-.048em] text-[#113e37]">
+          <p className="font-serif text-[clamp(2.75rem,min(5vw,8vh),5.8rem)] leading-[1.01] tracking-[-.048em] text-[#113e37]">
             Your work,
             <br />
             <em className="text-[#22634e]">in one place.</em>
-          </h2>
+          </p>
           <p className="mt-5 max-w-[19rem] text-[1.05rem] leading-relaxed text-[#254f45]">
             Build a portfolio you can share with a single link.
           </p>

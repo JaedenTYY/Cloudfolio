@@ -83,3 +83,9 @@ The [verification record](lab-evidence.md) covers the local browser, 20-reader, 
 Codex updated both forms and added local password feedback. The Go service checks new passwords independently, preserving access for existing accounts. A one-hour JWT replaces the 24-hour opaque cookie. Checking a shared DynamoDB record costs a read but preserves immediate revocation on either instance. A signing key used once per login avoids distributing a private key in the lab.
 
 Go tests covered signature verification, expiry, rejection of weak sign-ups and legacy sign-in. A React test advanced the clock through expiry and recovered an unsaved name after sign-in. Check the rollout on both HTTPS targets before recording lab evidence.
+
+## 2026-12-31 · #42 · Editable addresses and QR sharing
+
+Codex added display-name suggestions and local QR generation. A suggestion is provisional until the existing Go publish transaction claims the address. Sharing uses the server-confirmed address so a rejected rename cannot give a visitor a draft URL. The PNG is generated in the browser to avoid an external QR service.
+
+Claude Code audited the UI and flagged distant feedback, silent address changes, small touch targets, heading levels, account menu behavior and inconsistent page styles. Codex addressed those findings. Chromium verified clipboard fallback, same-name conflicts, cancelled and successful renames and withdrawal. An independent decoder read the link from the downloaded PNG. Automated accessibility checks found no violations on the tested sign-in, editor, mobile preview and status views. Confirm phone scanning on the actual HTTPS origin during #16.

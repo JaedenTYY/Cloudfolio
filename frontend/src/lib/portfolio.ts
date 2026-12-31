@@ -18,6 +18,30 @@ export function validSlug(slug: string) {
   );
 }
 
+export function suggestedSlug(displayName: string) {
+  const name = displayName.trim().normalize("NFKD").toLowerCase();
+  if (!name) return "";
+  const slug = name
+    .replaceAll("ß", "ss")
+    .replaceAll("ł", "l")
+    .replaceAll("ø", "o")
+    .replaceAll("æ", "ae")
+    .replaceAll("œ", "oe")
+    .replaceAll("đ", "d")
+    .replace(/[\p{M}'’]/gu, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-/, "")
+    .slice(0, 40)
+    .replace(/-$/, "");
+  if (slug) return slug.length < 3 ? slug + "-portfolio" : slug;
+  // The public route accepts ASCII only. Keep a stable name-based suggestion for other scripts.
+  const suffix = Array.from(name)
+    .slice(0, 4)
+    .map((c) => c.codePointAt(0)?.toString(36))
+    .join("");
+  return "portfolio-" + suffix;
+}
+
 export function draftProblem(p: Content) {
   if (!p.profile.displayName.trim()) return "Enter a display name in Profile.";
   const project = p.projects.findIndex((x) => x.url && !publicLink(x.url));

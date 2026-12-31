@@ -7,7 +7,7 @@ describe("App", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders CloudFolio heading and displays healthy backend status", async () => {
+  it("renders CloudFolio branding and displays healthy backend status", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -26,7 +26,7 @@ describe("App", () => {
     render(<Health />);
 
     expect(
-      screen.getByRole("heading", { name: "CloudFolio" }),
+      screen.getByRole("link", { name: "CloudFolio" }),
     ).toBeInTheDocument();
 
     await waitFor(() => {

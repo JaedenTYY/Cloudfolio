@@ -285,7 +285,10 @@ The [launcher](scripts/run-local.sh) installs Moto in `bin/local-moto`, download
 1. Open [http://127.0.0.1:18080](http://127.0.0.1:18080). You should see **Welcome back**.
 2. Select **Create account**. Use a test email and a disposable passphrase of at least 15 characters. The strength bar updates as you type. Choose **Fair** or **Strong** to continue. Registration signs you in automatically.
 3. Enter a display name, upload a test image and select **Save draft**. Reload to check that the draft survived.
-4. Choose a public address and select **Publish**. Open the published link in a private window to see the visitor view.
+4. Select **Share**. The editor suggests an address from your display name. For example, Zoë Lim becomes `/p/zoe-lim`. Edit it if needed and select **Publish**. If the address is taken, try adding a word or number.
+5. Select **Copy live link** or **Download QR** to save a PNG. Test the link in a private window. A phone needs a reachable site address, so test scanning on the deployed HTTPS domain. A loopback address points back to the scanning device.
+
+To rename a published page, edit **Public address** and confirm **Update live page**. Your link stays the same until the update succeeds. Share the new link and QR code after a rename. The previous address is released and may be claimed by someone else. **Unpublish** withdraws the live page.
 
 Open the account menu to see when your session ends. After one hour, sign back in on the same tab to resume unsaved edits. Closing or reloading the tab discards those edits. Existing passwords still work. When upgrading to the JWT release, sign in again once on each device.
 
