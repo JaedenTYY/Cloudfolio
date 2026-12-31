@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ApiError,
   imagePath,
@@ -40,6 +40,49 @@ const fields = {
   links: { label: "", url: "" },
 };
 const sections = Object.keys(fields) as (keyof typeof fields)[];
+
+function GrowingText({
+  value,
+  change,
+}: {
+  value: string;
+  change: (text: string) => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    // Older browsers need to remeasure when a section opens or text rewraps.
+    const field = ref.current;
+    if (
+      !field ||
+      typeof ResizeObserver === "undefined" ||
+      CSS.supports("field-sizing", "content")
+    )
+      return;
+    let width = 0;
+    function fit() {
+      if (!field || field.offsetWidth === width) return;
+      width = field.offsetWidth;
+      if (!width) return;
+      field.style.height = "auto";
+      const borders = field.offsetHeight - field.clientHeight;
+      field.style.height = field.scrollHeight + borders + "px";
+    }
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, [value]);
+
+  return (
+    <textarea
+      ref={ref}
+      rows={2}
+      className="field-sizing-content min-h-[calc(2lh+1rem+2px)] resize-none normal-case"
+      value={value}
+      onChange={(e) => change(e.target.value)}
+    />
+  );
+}
 
 function Upload({
   id,
@@ -113,6 +156,11 @@ export default function Editor({
   const [reload, setReload] = useState(0);
   const staged = useRef(new Set<string>());
   const account = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 3000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   useEffect(() => {
     if (!share.notice) return;
     const timer = window.setTimeout(() => {
@@ -372,9 +420,15 @@ export default function Editor({
     <main className="editor min-h-svh bg-[#f7f8f6]">
       <h1 className="sr-only">Portfolio editor</h1>
       <header className="border-b border-line bg-white lg:sticky lg:top-0 lg:z-20">
-        <div className="workspace grid grid-cols-[1fr_auto] items-center gap-3 py-3 sm:flex">
+        <div className="workspace grid grid-cols-[auto_1fr_auto] items-center gap-3 py-3 sm:flex">
           <Brand />
-          <div className="col-span-2 row-start-2 flex flex-wrap items-center gap-2 sm:ml-auto sm:gap-3">
+          <span
+            role="status"
+            className="text-right text-sm text-muted sm:ml-auto"
+          >
+            {dirty ? "Unsaved" : notice}
+          </span>
+          <div className="col-span-3 row-start-2 flex flex-wrap items-center gap-2 sm:gap-3">
             {loaded && !pending && (
               <a
                 className={
@@ -482,15 +536,6 @@ export default function Editor({
             )}
           </div>
         )}
-        {notice && (
-          <p
-            role="status"
-            className="reveal mb-4 flex items-center gap-2 rounded-xl bg-mist px-4 py-3 text-sm font-semibold text-pine"
-          >
-            <Icon name="check" />
-            {notice}
-          </p>
-        )}
         {problem && (
           <p
             id="draft-error"
@@ -507,24 +552,9 @@ export default function Editor({
               disabled={busy}
               className={preview ? "hidden min-w-0 lg:block" : "min-w-0"}
             >
-              <div className="mb-4 flex min-h-9 flex-wrap items-center justify-between gap-2">
-                <h2 className="font-serif text-[1.75rem] leading-none tracking-tight sm:text-[2rem]">
-                  Your portfolio
-                </h2>
-                <span
-                  className={
-                    "inline-flex items-center gap-1.5 text-sm font-medium tabular-nums " +
-                    (dirty ? "text-amber-900" : "text-muted")
-                  }
-                >
-                  {draft && !dirty && <Icon name="check" />}
-                  {dirty
-                    ? "Unsaved edits"
-                    : draft
-                      ? "Saved · v" + draft.revision
-                      : "New draft"}
-                </span>
-              </div>
+              <h2 className="mb-4 font-serif text-[1.75rem] leading-9 tracking-tight sm:text-[2rem]">
+                Your portfolio
+              </h2>
               <div className="divide-y divide-line border-y border-line">
                 <details open>
                   <summary className="section-heading">
@@ -576,10 +606,9 @@ export default function Editor({
                     </label>
                     <label>
                       Bio
-                      <textarea
-                        rows={3}
+                      <GrowingText
                         value={p.bio}
-                        onChange={(e) => setP({ ...p, bio: e.target.value })}
+                        change={(bio) => setP({ ...p, bio })}
                       />
                     </label>
                     <label>
@@ -654,6 +683,14 @@ export default function Editor({
                                   value={val ?? ""}
                                   change={(period) => update(name, period)}
                                 />
+                              ) : name === "description" ? (
+                                <label key={name}>
+                                  Description
+                                  <GrowingText
+                                    value={val ?? ""}
+                                    change={(text) => update(name, text)}
+                                  />
+                                </label>
                               ) : (
                                 <label className="capitalize" key={name}>
                                   {name === "url" ? "URL" : name}
@@ -835,12 +872,20 @@ export default function Editor({
               }
             >
               <div className="mb-4 flex min-h-9 items-center">
-                <h2 className="flex items-center gap-2 text-sm font-medium text-muted">
+                <h2
+                  id="preview-title"
+                  className="flex items-center gap-2 text-sm font-medium text-muted"
+                >
                   <Icon name="show" />
                   Private preview
                 </h2>
               </div>
-              <div className="overflow-auto rounded-lg border border-line bg-white shadow-panel lg:max-h-[calc(100svh-10rem)]">
+              <div
+                role="region"
+                aria-labelledby="preview-title"
+                tabIndex={0}
+                className="overflow-auto rounded-lg border border-line bg-white shadow-panel lg:max-h-[calc(100svh-10rem)]"
+              >
                 <Book p={p} />
               </div>
             </section>

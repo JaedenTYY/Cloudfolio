@@ -77,7 +77,8 @@ it("registers then signs in and opens a blank editor", async () => {
   expect(screen.getByText("Strong")).toBeInTheDocument();
   expect(meter).toHaveAttribute("aria-valuenow", "3");
   fireEvent.click(submit);
-  expect(await screen.findByText("New draft")).toBeInTheDocument();
+  expect(await screen.findByLabelText("Bio")).toHaveValue("");
+  expect(screen.queryByText("New draft")).toBeNull();
   expect(mock.mock.calls.map((c) => c[0])).toEqual([
     "/api/v1/me",
     "/api/v1/csrf",
@@ -169,6 +170,44 @@ it("locks a suspended résumé preview and restores it after sign-in", async () 
   expect(screen.queryByRole("article")).toBeNull();
   fireEvent.click(screen.getByText("Sign in"));
   expect(await screen.findByRole("article")).toHaveTextContent("Work phone");
+});
+
+it("keeps revision numbers private and saves multiline bios and project descriptions", async () => {
+  const bio = "First paragraph.\n\nSecond paragraph.";
+  const description = "First line.\nSecond line.";
+  const project = { title: "Reader", description: "", url: "", imageId: null };
+  const portfolio = { ...p, projects: [project] };
+  const saved = { ...p, bio, projects: [{ ...project, description }] };
+  const mock = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(user))
+    .mockResolvedValueOnce(json({ ...draft, revision: 4, portfolio }))
+    .mockResolvedValueOnce(json({ ...draft, revision: 5, portfolio: saved }));
+  render(<App />);
+  const field = await screen.findByLabelText("Bio");
+  expect(screen.queryByText(/\bv4\b/i)).toBeNull();
+  expect(
+    screen.getByRole("region", { name: "Private preview" }),
+  ).toHaveAttribute("tabindex", "0");
+  fireEvent.click(screen.getByText("projects", { selector: "summary" }));
+  const details = screen.getByLabelText("Description");
+  for (const input of [field, details]) {
+    expect(input.tagName).toBe("TEXTAREA");
+    expect(input).toHaveClass("resize-none", "field-sizing-content");
+  }
+  fireEvent.change(field, { target: { value: bio } });
+  fireEvent.change(details, { target: { value: description } });
+  fireEvent.click(screen.getByText("Save draft"));
+  await screen.findByText("Draft saved.");
+  expect(JSON.parse(String(mock.mock.calls[2][1]?.body))).toEqual({
+    draftId: "d",
+    revision: 4,
+    portfolio: saved,
+  });
+  expect(screen.queryByText(/\bv5\b/i)).toBeNull();
+  fireEvent.change(field, { target: { value: "New bio" } });
+  expect(screen.queryByText("Draft saved.")).toBeNull();
+  expect(screen.getByText("Unsaved")).toBeInTheDocument();
 });
 
 it("previews edits and preserves them on revision conflict", async () => {
