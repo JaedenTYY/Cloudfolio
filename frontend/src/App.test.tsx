@@ -229,10 +229,13 @@ it("validates, previews and replaces images before saving the final ID", async (
       "/api/v1/images/pic",
     ),
   );
+  // The replacement renders before the cleanup effect sends its request.
+  await waitFor(() =>
+    expect(mock.mock.calls[4]?.[0]).toBe("/api/v1/images/first"),
+  );
+  expect(mock.mock.calls[4][1]?.method).toBe("DELETE");
   fireEvent.click(screen.getByText("Save draft"));
   await screen.findByText("Draft saved.");
-  expect(mock.mock.calls[4][0]).toBe("/api/v1/images/first");
-  expect(mock.mock.calls[4][1]?.method).toBe("DELETE");
   expect(String(mock.mock.calls[5][1]?.body)).toContain('"imageId":"pic"');
 });
 
@@ -389,6 +392,87 @@ it("ends an expired local session without asking for a password", async () => {
   fireEvent.click(screen.getByLabelText("Account"));
   fireEvent.click(screen.getByText("Sign out"));
   expect(await screen.findByText("Welcome back")).toBeInTheDocument();
+});
+
+it("saves ordered months and an ongoing education in the existing period fields", async () => {
+  const mock = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(user))
+    .mockResolvedValueOnce(json(draft))
+    .mockResolvedValueOnce(json({ ...draft, revision: 2 }));
+  render(<App />);
+  await screen.findByLabelText("Display name");
+  const click = (name: string | RegExp) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  const add = (label: string) => {
+    fireEvent.click(screen.getByText(label, { selector: "summary" }));
+    click("+ Add " + label);
+    const row = within(screen.getByRole("group", { name: label + " 1" }));
+    const start = row.getByRole("button", { name: /^Start date/ });
+    const end = row.getByRole("button", { name: /^End date/ });
+    expect(end).toBeDisabled();
+    fireEvent.click(start);
+    if (label === "education") {
+      click("Next year");
+      click("Jan");
+      fireEvent.click(end);
+      expect(screen.getByText("Present")).toBeDisabled();
+      fireEvent.click(start);
+    }
+    fireEvent.change(screen.getByLabelText("Start year"), {
+      target: { value: "2024" },
+    });
+    click("Apr");
+    expect(start).toHaveFocus();
+    expect(start).toHaveTextContent("Apr 2024");
+    fireEvent.click(end);
+  };
+  add("experience");
+  expect(screen.getByText("Mar")).toBeDisabled();
+  expect(screen.getByLabelText("Previous year")).toBeDisabled();
+  expect(screen.getByText("Apr")).toBeEnabled();
+  click("Next year");
+  click("Feb");
+  click(/^Start date/);
+  click("Next year");
+  expect(screen.getByText("Mar")).toBeDisabled();
+  fireEvent.keyDown(screen.getByLabelText("Start year"), { key: "Escape" });
+  expect(screen.queryByLabelText("Start year")).toBeNull();
+  add("education");
+  click("Present");
+  expect(screen.getByRole("article")).toHaveTextContent("Apr 2024 – Present");
+  click("Save draft");
+  await screen.findByText("Draft saved.");
+  const saved = JSON.parse(String(mock.mock.calls[2][1]?.body)).portfolio;
+  expect(saved.experience[0].period).toBe("Apr 2024 – Feb 2025");
+  expect(saved.education[0].period).toBe("Apr 2024 – Present");
+});
+
+it("keeps legacy periods until explicitly changed and can clear either a range or its end", async () => {
+  const portfolio = {
+    ...p,
+    experience: [
+      { role: "Writer", company: "Press", period: "Summer placement" },
+    ],
+    education: [
+      { school: "Sunway", qualification: "BSc", period: "2024–2027" },
+    ],
+  };
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(user))
+    .mockResolvedValueOnce(json({ ...draft, portfolio }));
+  render(<App />);
+  await screen.findByLabelText("Display name");
+  fireEvent.click(screen.getByText("education", { selector: "summary" }));
+  fireEvent.click(screen.getByRole("button", { name: /End date 2027/ }));
+  expect(screen.getByLabelText("End year")).toHaveValue("2027");
+  expect(screen.getByText("Save draft")).toBeDisabled();
+  fireEvent.click(screen.getByText("Clear end"));
+  expect(screen.getByRole("article")).toHaveTextContent("Sunway · 2024");
+  fireEvent.click(screen.getByRole("button", { name: /Start date 2024/ }));
+  fireEvent.click(screen.getByText("Clear dates"));
+  expect(screen.getByRole("article")).not.toHaveTextContent("2024");
+  expect(screen.getByRole("article")).toHaveTextContent("Summer placement");
 });
 
 it("exports only selected draft text and discards contact details on return", async () => {
