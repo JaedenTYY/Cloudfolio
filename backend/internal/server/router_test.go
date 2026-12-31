@@ -10,6 +10,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/gin-gonic/gin"
 	"github.com/jaedentyy/cloudfolio/backend/internal/config"
 	"github.com/jaedentyy/cloudfolio/backend/internal/handler"
 	"github.com/jaedentyy/cloudfolio/backend/internal/repository"
@@ -37,6 +38,30 @@ func newTestRouter(t *testing.T, frontendFS fstest.MapFS) http.Handler {
 	}
 
 	return router
+}
+
+func TestShareImageUsesPageOrigin(t *testing.T) {
+	files := fstest.MapFS{
+		"index.html": {Data: []byte(`<meta property="og:image" content="/share-preview.png"><meta name="twitter:image" content="/share-preview.png">`)},
+	}
+	for _, tc := range []struct {
+		origin, want string
+		behindTLS    bool
+	}{
+		{"http://localhost:8080", "http://localhost:8080", false},
+		{"http://portfolio.example", "https://portfolio.example", true},
+		{"https://portfolio.example", "https://portfolio.example", false},
+	} {
+		router := gin.New()
+		router.NoRoute(spaFallbackHandler(files, tc.behindTLS))
+		req := httptest.NewRequest(http.MethodGet, tc.origin+"/p/test?draft=private", nil)
+		req.Header.Set("X-Forwarded-Host", "other.example")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || strings.Count(rec.Body.String(), `content="`+tc.want+`/share-preview.png"`) != 2 {
+			t.Errorf("wrong share image for %s: %s", tc.origin, rec.Body)
+		}
+	}
 }
 
 func TestRouterHealthz(t *testing.T) {

@@ -91,7 +91,7 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 	owner.DELETE("", deps.Portfolio.Owner)
 
 	// Same-origin embedded React SPA fallback.
-	router.NoRoute(spaFallbackHandler(deps.FrontendFS))
+	router.NoRoute(spaFallbackHandler(deps.FrontendFS, deps.Config.AppEnv == "production"))
 
 	return router, nil
 }

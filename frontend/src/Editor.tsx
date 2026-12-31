@@ -18,6 +18,7 @@ import {
 import { Book, Brand } from "./Book";
 import { Login } from "./Login";
 import Resume from "./Resume";
+import { Icon } from "./Icon";
 import LiveLink from "./LiveLink";
 
 type ShareState = { editedSlug?: string; taken?: boolean; notice?: string };
@@ -47,7 +48,7 @@ function Upload({
   change: (file: File | null) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       {id && (
         <img
           className="size-14 rounded-lg object-cover"
@@ -55,7 +56,8 @@ function Upload({
           alt="Current upload"
         />
       )}
-      <label className="secondary relative cursor-pointer focus-within:ring-2">
+      <label className="secondary relative cursor-pointer focus-within:ring-[3px] focus-within:ring-leaf focus-within:ring-offset-2">
+        <Icon name="upload" />
         {id ? "Replace image" : "Upload image"}
         <input
           aria-label="Upload image"
@@ -74,9 +76,7 @@ function Upload({
           Remove image
         </button>
       )}
-      <p className="w-full text-xs text-stone-500">
-        JPEG, PNG or WebP · 2 MB maximum
-      </p>
+      <p className="text-sm text-muted">JPEG, PNG or WebP · Up to 2 MB</p>
     </div>
   );
 }
@@ -341,7 +341,7 @@ export default function Editor({
     return (
       <>
         {resume && (
-          <main className="grid min-h-svh place-items-center bg-[#fcfbf6] p-6">
+          <main className="grid min-h-svh place-items-center bg-paper p-6">
             <Login
               resume={session}
               onCancel={() => {
@@ -370,34 +370,39 @@ export default function Editor({
   return (
     <main>
       <h1 className="sr-only">Portfolio editor</h1>
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-white px-[5%] py-4 max-sm:justify-center">
-        <Brand />
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          {loaded && !pending && (
-            <a
-              className={
-                (preview ? "hidden lg:inline-flex" : "inline-flex") +
-                " action min-h-11 items-center"
-              }
-              href="#share"
+      <header className="border-b border-line bg-white lg:sticky lg:top-0 lg:z-20">
+        <div className="workspace grid grid-cols-[1fr_auto] items-center gap-3 py-3 sm:flex sm:py-4">
+          <Brand />
+          <div className="col-span-2 row-start-2 flex flex-wrap items-center gap-2 sm:ml-auto sm:gap-3">
+            {loaded && !pending && (
+              <a
+                className={
+                  (preview ? "hidden lg:inline-flex" : "inline-flex") +
+                  " secondary whitespace-nowrap max-sm:flex-1 max-sm:px-2"
+                }
+                href="#share"
+              >
+                <span className="hidden sm:block">
+                  <Icon name="share" />
+                </span>
+                Share
+              </a>
+            )}
+            <button
+              className="secondary flex-1 px-3 lg:hidden"
+              disabled={!loaded || !!pending}
+              onClick={() => setPreview(!preview)}
             >
-              Share
-            </a>
-          )}
-          <button
-            className="secondary px-3 lg:hidden"
-            disabled={!loaded || !!pending}
-            onClick={() => setPreview(!preview)}
-          >
-            {preview ? "Edit" : "Preview"}
-          </button>
-          <button
-            className="primary max-sm:px-3"
-            disabled={busy || !dirty || !loaded || !!pending || !!problem}
-            onClick={save}
-          >
-            {operation === "Saving…" ? operation : "Save draft"}
-          </button>
+              {preview ? "Edit" : "Preview"}
+            </button>
+            <button
+              className="primary max-sm:flex-1 max-sm:px-3"
+              disabled={busy || !dirty || !loaded || !!pending || !!problem}
+              onClick={save}
+            >
+              {operation === "Saving…" ? operation : "Save draft"}
+            </button>
+          </div>
           <details
             ref={account}
             className="relative"
@@ -409,26 +414,17 @@ export default function Editor({
             }}
           >
             <summary
-              className="grid size-11 place-items-center rounded-full bg-[#dce9db] p-0"
+              className="grid size-11 min-h-11 place-items-center rounded-full bg-mist p-0 text-pine hover:bg-line"
               aria-label="Account"
             >
-              <svg
-                aria-hidden="true"
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                fill="none"
-              >
-                <circle cx="12" cy="8" r="4" />
-                <path d="M4 21a8 8 0 0 1 16 0" />
-              </svg>
+              <Icon name="user" />
             </summary>
-            <div className="absolute right-0 z-20 mt-2 grid w-60 gap-4 rounded-xl border border-stone-200 bg-white p-5 text-sm shadow-xl">
-              <span className="truncate">{session.email}</span>
+            <div className="panel reveal absolute right-0 z-20 mt-3 grid w-64 gap-3 p-5 text-sm shadow-menu">
+              <span className="font-semibold [overflow-wrap:anywhere]">
+                {session.email}
+              </span>
               {deadline !== undefined && (
-                <span>
+                <span className="text-muted tabular-nums">
                   Session ends at{" "}
                   {new Date(deadline).toLocaleTimeString([], {
                     hour: "numeric",
@@ -454,11 +450,11 @@ export default function Editor({
           </details>
         </div>
       </header>
-      <div className="mx-auto max-w-[1450px] px-[5%] py-7">
+      <div className="workspace py-6 sm:py-8">
         {error && (
           <div
             role="alert"
-            className="mb-4 rounded-xl bg-red-50 p-4 text-red-900"
+            className="reveal mb-4 rounded-xl bg-red-50 p-4 text-red-900"
           >
             {error}{" "}
             {pending ? (
@@ -486,7 +482,11 @@ export default function Editor({
           </div>
         )}
         {notice && (
-          <p role="status" className="mb-5 text-emerald-800">
+          <p
+            role="status"
+            className="reveal mb-4 flex items-center gap-2 rounded-xl bg-mist px-4 py-3 text-sm font-semibold text-pine"
+          >
+            <Icon name="check" />
             {notice}
           </p>
         )}
@@ -501,14 +501,24 @@ export default function Editor({
         )}
         {!loaded && !error && <p>Loading draft…</p>}
         {loaded && !pending && (
-          <div className="grid gap-10 lg:grid-cols-[minmax(330px,2fr)_minmax(0,3fr)]">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-7 lg:grid-cols-[minmax(360px,2fr)_minmax(0,3fr)] xl:gap-10">
             <fieldset
               disabled={busy}
               className={preview ? "hidden min-w-0 lg:block" : "min-w-0"}
             >
-              <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-serif text-3xl">Your portfolio</h2>
-                <span className="rounded-full bg-[#e4e9d9] px-3 py-1 text-xs">
+              <div className="mb-5 flex min-h-10 flex-wrap items-center justify-between gap-2">
+                <h2 className="font-serif text-3xl tracking-tight text-pine sm:text-4xl">
+                  Your portfolio
+                </h2>
+                <span
+                  className={
+                    "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold tabular-nums " +
+                    (dirty
+                      ? "bg-amber-100 text-amber-950"
+                      : "bg-mist text-leaf")
+                  }
+                >
+                  {draft && !dirty && <Icon name="check" />}
                   {dirty
                     ? "Unsaved edits"
                     : draft
@@ -516,10 +526,13 @@ export default function Editor({
                       : "New draft"}
                 </span>
               </div>
-              <div className="divide-y divide-stone-200 rounded-2xl border border-stone-200 bg-white px-6">
+              <div className="panel divide-y divide-line px-4 sm:px-6">
                 <details open>
-                  <summary>Profile</summary>
-                  <div className="grid gap-4 pb-6">
+                  <summary className="section-heading">
+                    <Icon name="user" />
+                    Profile
+                  </summary>
+                  <div className="grid min-w-0 gap-5 pb-6">
                     <Upload
                       id={p.profile.imageId}
                       change={(file) =>
@@ -598,9 +611,10 @@ export default function Editor({
                   }[k];
                   return (
                     <details key={k}>
-                      <summary className="capitalize">
+                      <summary className="section-heading capitalize">
+                        <Icon name={k} />
                         {k}{" "}
-                        <span className="ml-2 text-sm font-normal text-stone-500">
+                        <span className="rounded-full bg-canvas px-2 text-sm font-semibold text-muted tabular-nums">
                           {rows.length}
                         </span>
                       </summary>
@@ -620,7 +634,7 @@ export default function Editor({
                         return (
                           <div
                             key={i}
-                            className="mb-4 grid gap-3 rounded-xl bg-stone-50 p-4"
+                            className="mb-4 grid min-w-0 gap-3 rounded-xl bg-canvas p-4"
                           >
                             {Object.entries(row).map(([name, val]) =>
                               name === "imageId" ? (
@@ -688,22 +702,23 @@ export default function Editor({
                 disabled={!p.profile.displayName.trim()}
                 onClick={() => setExporting(true)}
               >
+                <Icon name="file" />
                 Create résumé PDF
               </button>
               <section
                 id="share"
                 aria-labelledby="share-heading"
                 tabIndex={-1}
-                className="mt-5 grid min-w-0 scroll-mt-5 gap-4 rounded-2xl border border-[#d3e3d3] bg-[#e5f0e6] p-4 sm:p-6"
+                className="mt-5 grid min-w-0 scroll-mt-24 gap-4 rounded-2xl border border-line bg-mist p-4 sm:p-6"
               >
-                <h2 id="share-heading" className="font-serif text-2xl">
+                <h2
+                  id="share-heading"
+                  className="font-serif text-3xl tracking-tight text-pine"
+                >
                   Share your work
                 </h2>
                 {share.notice && (
-                  <p
-                    role="status"
-                    className="text-sm font-semibold text-emerald-900"
-                  >
+                  <p role="status" className="text-sm font-semibold text-pine">
                     {share.notice}
                   </p>
                 )}
@@ -729,13 +744,13 @@ export default function Editor({
                   <div className="relative">
                     <span
                       aria-hidden="true"
-                      className="absolute top-1/2 left-3 -translate-y-1/2 text-stone-500"
+                      className="absolute top-1/2 left-3 -translate-y-1/2 text-muted"
                     >
                       /p/
                     </span>
                     <input
                       id="address"
-                      className="pl-10"
+                      className="pl-10 slashed-zero"
                       placeholder="your-name"
                       autoCapitalize="none"
                       spellCheck={false}
@@ -757,7 +772,7 @@ export default function Editor({
                     className={
                       addressError
                         ? "text-sm text-red-800"
-                        : "text-sm text-stone-700"
+                        : "text-sm text-muted"
                     }
                   >
                     {addressError ||
@@ -807,16 +822,19 @@ export default function Editor({
             <section
               className={
                 (preview ? "block" : "hidden") +
-                " min-w-0 lg:sticky lg:top-6 lg:block lg:self-start"
+                " min-w-0 lg:sticky lg:top-24 lg:block lg:self-start"
               }
             >
-              <div className="mb-6 flex h-9 items-center justify-between">
-                <h2 className="caption">Private preview</h2>
-                <span className="text-sm text-stone-600">
+              <div className="mb-5 flex min-h-10 flex-wrap items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 font-semibold text-pine">
+                  <Icon name="show" />
+                  Private preview
+                </h2>
+                <span className="text-sm text-muted">
                   Only you can see this
                 </span>
               </div>
-              <div className="overflow-auto rounded-2xl border border-stone-200 shadow-sm lg:max-h-[80vh]">
+              <div className="panel overflow-auto lg:max-h-[calc(100svh-11rem)]">
                 <Book p={p} />
               </div>
             </section>

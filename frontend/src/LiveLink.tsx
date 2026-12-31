@@ -30,8 +30,8 @@ export default function LiveLink({ slug }: { slug: string }) {
   }
 
   return (
-    <div className="@container rounded-xl border border-emerald-900/15 bg-white p-4">
-      <div className="flex items-center gap-2 text-sm font-semibold text-emerald-900">
+    <div className="reveal @container min-w-0 rounded-xl border border-line bg-white p-4 shadow-panel">
+      <div className="flex items-center gap-2 text-sm font-semibold text-pine">
         <span className="size-2 rounded-full bg-emerald-600" />
         Live portfolio
       </div>
@@ -43,7 +43,7 @@ export default function LiveLink({ slug }: { slug: string }) {
       >
         {url} <span aria-hidden="true">↗</span>
       </a>
-      <div className="mt-3 grid items-center gap-3 @min-[18rem]:grid-cols-[9rem_1fr]">
+      <div className="mt-3 grid items-center gap-3 @min-[19rem]:grid-cols-[9rem_1fr]">
         <QRCodeCanvas
           ref={qr}
           role="img"
@@ -65,7 +65,7 @@ export default function LiveLink({ slug }: { slug: string }) {
         </div>
       </div>
       {copied !== undefined && (
-        <p role="status" className="mt-2 text-sm text-emerald-900">
+        <p role="status" className="mt-2 text-sm text-pine">
           {copied
             ? "Live link copied."
             : "Select and copy the live link below."}

@@ -1,54 +1,133 @@
 @import "tailwindcss";
+
+@theme {
+  --color-ink: #152f29;
+  --color-pine: #164c3d;
+  --color-leaf: #22634e;
+  --color-muted: #51665f;
+  --color-line: #d8e3dd;
+  --color-mist: #e5f0e9;
+  --color-paper: #fcfbf6;
+  --color-canvas: #f4f7f4;
+  --shadow-panel: 0 1px 2px #153d3408, 0 8px 24px -12px #153d3426;
+  --shadow-menu: 0 14px 36px -8px #153d3433;
+}
+
 @layer base {
   body {
-    font-family: "Avenir Next", "Segoe UI", sans-serif;
-    color: #172f29;
-    background: #fcfbf6;
+    font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    @apply bg-canvas text-ink;
+  }
+  ::selection {
+    background: #fbd7ae;
+    color: var(--color-ink);
   }
   button,
   summary {
     cursor: pointer;
   }
+  button {
+    white-space: nowrap;
+  }
   button:disabled {
     cursor: default;
-    opacity: 0.5;
-  }
-  a,
-  button {
-    transition:
-      background-color 0.15s,
-      color 0.15s;
+    opacity: 0.64;
   }
   :focus-visible {
-    outline: 3px solid #36987b;
+    outline: 3px solid var(--color-leaf);
     outline-offset: 3px;
   }
   input:not([type="file"], [type="checkbox"]),
   textarea {
-    @apply block w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-base font-normal text-stone-900;
+    @apply block w-full min-w-0 rounded-xl border border-[#b7cac1] bg-white px-3 py-2.5 text-base font-normal text-ink placeholder:text-muted;
+  }
+  input[aria-invalid="true"] {
+    @apply border-red-700;
   }
   label {
-    @apply grid gap-1.5 text-sm font-semibold;
+    @apply grid min-w-0 gap-1.5 text-sm font-semibold;
   }
   summary {
-    @apply py-4 font-semibold;
+    @apply flex min-h-14 list-none items-center gap-3 py-4 font-semibold;
   }
-  details[open] summary {
-    @apply text-emerald-800;
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  details[open] > summary {
+    @apply text-leaf;
+  }
+  code,
+  .font-mono {
+    font-variant-numeric: slashed-zero tabular-nums;
   }
 }
+
 @layer components {
+  .workspace {
+    @apply mx-auto w-full max-w-[1440px] px-4 sm:px-8 xl:px-14;
+  }
+  .panel {
+    @apply min-w-0 rounded-2xl border border-line bg-white shadow-panel;
+  }
+  .primary,
+  .secondary {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold;
+  }
   .primary {
-    @apply rounded-xl bg-[#164c3d] px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-900;
+    @apply bg-pine text-white enabled:hover:bg-leaf;
   }
   .secondary {
-    @apply rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-stone-100;
-  }
-  .caption {
-    @apply text-xs font-bold uppercase tracking-[.15em];
+    @apply border border-line bg-white text-pine not-disabled:hover:bg-canvas;
   }
   .action {
-    @apply text-sm font-semibold text-emerald-800 underline underline-offset-4;
+    @apply text-sm font-semibold text-leaf underline decoration-current/50 underline-offset-4 hover:decoration-current;
+  }
+  .section-heading::after {
+    content: "";
+    @apply mr-1 ml-auto size-2 shrink-0 rotate-45 border-r-2 border-b-2 border-muted;
+  }
+  details[open] > .section-heading::after {
+    @apply rotate-225;
+  }
+  .portfolio-cover {
+    background:
+      url("./valley.svg") 50% 35% / cover no-repeat,
+      linear-gradient(#c1ded6, #dfe7d4 44%, #ffe7c2);
+    aspect-ratio: 2.26;
+  }
+  header > .prose-copy {
+    @apply mt-5;
+  }
+  .prose-copy {
+    @apply mt-1;
+    hanging-punctuation: first last;
+    white-space: pre-wrap;
+    line-height: 1.7;
+  }
+}
+
+@supports not (hanging-punctuation: first) {
+  .prose-copy[data-quoted="true"] {
+    text-indent: -0.44em;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  a,
+  button,
+  .section-heading::after {
+    transition:
+      background-color 160ms ease-out,
+      color 160ms ease-out,
+      rotate 160ms ease-out;
+  }
+  .reveal {
+    animation: reveal 160ms ease-out;
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      transform: translateY(3px);
+    }
   }
 }
 @media print {

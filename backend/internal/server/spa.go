@@ -1,8 +1,11 @@
 package server
 
 import (
+	"bytes"
+	"html"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 
@@ -11,7 +14,7 @@ import (
 	"github.com/jaedentyy/cloudfolio/backend/internal/web"
 )
 
-func spaFallbackHandler(distFS fs.FS) gin.HandlerFunc {
+func spaFallbackHandler(distFS fs.FS, behindTLS bool) gin.HandlerFunc {
 	hasAssets := web.HasBuiltAssets(distFS)
 	var fileServer http.Handler
 	if hasAssets {
@@ -66,6 +69,13 @@ func spaFallbackHandler(distFS fs.FS) gin.HandlerFunc {
 			return
 		}
 
+		// Crawlers need an absolute image URL before React runs. The ALB terminates TLS.
+		scheme := "http"
+		if behindTLS || c.Request.TLS != nil {
+			scheme = "https"
+		}
+		image := url.URL{Scheme: scheme, Host: c.Request.Host, Path: "/share-preview.png"}
+		indexHTML = bytes.ReplaceAll(indexHTML, []byte(image.Path), []byte(html.EscapeString(image.String())))
 		c.Header("Cache-Control", "no-cache")
 		c.Data(http.StatusOK, "text/html; charset=utf-8", indexHTML)
 	}
