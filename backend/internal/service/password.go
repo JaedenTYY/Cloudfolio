@@ -16,7 +16,7 @@ var predictable = regexp.MustCompile(`^(password|passw0rd|qwerty|qwertyuiop|letm
 // password so spaces and Unicode remain significant at login.
 func weakPassword(password, email string) bool {
 	passwordTrimmed := strings.TrimSpace(password)
-	if len(password) > 256 || utf8.RuneCountInString(passwordTrimmed) < 15 {
+	if len(password) > 256 || utf8.RuneCountInString(passwordTrimmed) < 8 {
 		return true
 	}
 	value := strings.ToLower(passwordTrimmed)

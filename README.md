@@ -283,7 +283,7 @@ make setup
 The [launcher](scripts/run-local.sh) installs Moto in `bin/local-moto`, downloads the DynamoDB Local image if needed, builds the app and creates a temporary table and bucket. Keep the terminal open. Use test data on a trusted network because the Go server listens on all interfaces.
 
 1. Open [http://127.0.0.1:18080](http://127.0.0.1:18080). You should see **Welcome back**.
-2. Select **Create account**. Use a test email and a disposable passphrase of at least 15 characters. The strength bar updates as you type. Choose **Fair** or **Strong** to continue. Registration signs you in automatically.
+2. Select **Create account**. Use a test email and a disposable password of at least 8 characters. The strength bar updates as you type. Choose **Fair** or **Strong** to continue. Registration signs you in automatically.
 3. Enter a display name, upload a test image and select **Save draft**. Reload to check that the draft survived.
 4. Select **Share**. The editor suggests an address from your display name. For example, Zoë Lim becomes `/p/zoe-lim`. Edit it if needed and select **Publish**. If the address is taken, try adding a word or number.
 5. Select **Copy live link** or **Download QR** to save a PNG. Test the link in a private window. A phone needs a reachable site address, so test scanning on the deployed HTTPS domain. A loopback address points back to the scanning device.

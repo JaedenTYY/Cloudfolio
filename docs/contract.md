@@ -38,7 +38,7 @@ For known routes, switch on the stable code. Display the safe error message. Nev
 
 Credentials contain email and password strings. The registration response is the identity alone. Login and /me return the same session shape. Logout endpoints return an empty body. On 401, clear the cached identity and ask for sign-in while preserving unsaved edits.
 
-**New passwords** must contain at least 15 Unicode characters after trimming outer whitespace and fit within 256 UTF-8 bytes before trimming. Reject the email address, common choices, exact repetitions and strings containing fewer than four distinct characters after case folding. Hash the original password with Argon2id. Sign-in still accepts existing 8–256 byte passwords. The browser estimates Weak, Fair or Strong locally. Go enforces the registration policy even when the caller skips the form.
+**New passwords** must contain at least 8 Unicode characters after trimming outer whitespace and fit within 256 UTF-8 bytes before trimming. Reject the email address, common choices, exact repetitions and strings containing fewer than four distinct characters after case folding. Hash the original password with Argon2id. Sign-in still accepts existing 8–256 byte passwords. The browser estimates Weak, Fair or Strong locally. Go enforces the registration policy even when the caller skips the form.
 
 **Session lifetime** is one hour from login. The cookie lasts 3,600 seconds. The JWT exp claim and DynamoDB expiresAt share a Unix timestamp in seconds. At that deadline Go returns 401 unauthenticated even if DynamoDB has yet to delete the row. Activity never extends the deadline. React prompts for sign-in and keeps the current draft in the open tab until the same account resumes or the user discards it.
 

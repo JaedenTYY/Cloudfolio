@@ -6,10 +6,10 @@ export function passwordStrength(password: string, email: string) {
   const length = Array.from(password.trim()).length;
   if (new TextEncoder().encode(password).length > 256)
     return { level: 1, hint: "Shorten this password to 256 bytes or fewer." };
-  if (length < 15)
+  if (length < 8)
     return {
       level: password ? 1 : 0,
-      hint: "Use at least 15 characters. Try several unrelated words.",
+      hint: "Use at least 8 characters. Try several unrelated words.",
     };
   const text = password.trim().toLowerCase();
   const distinct = new Set(text).size;

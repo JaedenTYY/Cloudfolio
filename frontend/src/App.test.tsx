@@ -55,7 +55,7 @@ it("registers then signs in and opens a blank editor", async () => {
   const meter = screen.getByRole("meter", { name: "Password strength" });
   expect(meter).toHaveAttribute("aria-valuenow", "0");
   for (const value of [
-    "too short",
+    "maple42",
     "Password12345678!",
     user.email,
     "abcdeabcdeabcde",
@@ -70,7 +70,7 @@ it("registers then signs in and opens a blank editor", async () => {
   expect(field).toHaveAttribute("type", "text");
   fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
   expect(field).toHaveAttribute("type", "password");
-  fireEvent.change(field, { target: { value: "river apple tree" } });
+  fireEvent.change(field, { target: { value: "maple-42" } });
   expect(screen.getByText("Fair")).toBeInTheDocument();
   expect(submit).toBeEnabled();
   fireEvent.change(field, { target: { value: "maple-orbit-forest-739" } });
