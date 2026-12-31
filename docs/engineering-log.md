@@ -97,3 +97,9 @@ Codex applied the supplied design checklist to the existing React and Tailwind c
 The Go SPA handler supplies absolute image links in the initial HTML for crawlers. A single 1200 × 630 branded card avoids database calls and keeps personal details out of link previews. It uses the CloudFolio logo and the landscape from the sign-in page. If the branding changes, update the favicon and preview PNG together.
 
 Local Chromium checks covered keyboard navigation, long content at 320–1640 px, clipboard fallback, QR decoding, résumé download and the preview image without JavaScript. Go tests cover local HTTP, direct TLS and TLS termination at the load balancer. Verify the card on the public HTTPS domain after deployment.
+
+## 2026-12-31 · #46 · Month ranges and a compact editor
+
+Codex replaced the free-text Period input with a shared React picker for Experience and Education. Each month has an integer index so the editor can compare dates without introducing time zones or an arbitrary day. The existing string keeps older portfolios readable and lets the public page and résumé use the same dates without a database migration. A structured API would be useful if the server ever needs to sort entries by date.
+
+The desktop workspace uses 90% of its previous width, capped at 1,296 px. Tighter spacing and fewer nested panels leave the text and mobile controls readable. A local Chromium walkthrough covered nine widths from 320 to 1,640 px, keyboard dismissal, save and reload, publication and résumé export. Check the year selector on a physical phone during the deployment rehearsal.

@@ -19,6 +19,13 @@ const icons = {
     </>
   ),
   arrow: <path d="M4 12h16m-6-6 6 6-6 6" />,
+  previous: <path d="m15 6-6 6 6 6" />,
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="16" rx="2.5" />
+      <path d="M7.5 3v4m9-4v4m-13 3h17" />
+    </>
+  ),
   show: eye,
   hide: (
     <>

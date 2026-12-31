@@ -20,6 +20,7 @@ import { Login } from "./Login";
 import Resume from "./Resume";
 import { Icon } from "./Icon";
 import LiveLink from "./LiveLink";
+import Period from "./Period";
 
 type ShareState = { editedSlug?: string; taken?: boolean; notice?: string };
 
@@ -368,10 +369,10 @@ export default function Editor({
       </>
     );
   return (
-    <main>
+    <main className="editor min-h-svh bg-[#f7f8f6]">
       <h1 className="sr-only">Portfolio editor</h1>
       <header className="border-b border-line bg-white lg:sticky lg:top-0 lg:z-20">
-        <div className="workspace grid grid-cols-[1fr_auto] items-center gap-3 py-3 sm:flex sm:py-4">
+        <div className="workspace grid grid-cols-[1fr_auto] items-center gap-3 py-3 sm:flex">
           <Brand />
           <div className="col-span-2 row-start-2 flex flex-wrap items-center gap-2 sm:ml-auto sm:gap-3">
             {loaded && !pending && (
@@ -450,7 +451,7 @@ export default function Editor({
           </details>
         </div>
       </header>
-      <div className="workspace py-6 sm:py-8">
+      <div className="workspace py-5 sm:py-7">
         {error && (
           <div
             role="alert"
@@ -501,21 +502,19 @@ export default function Editor({
         )}
         {!loaded && !error && <p>Loading draft…</p>}
         {loaded && !pending && (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-7 lg:grid-cols-[minmax(360px,2fr)_minmax(0,3fr)] xl:gap-10">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(360px,2fr)_minmax(0,3fr)] xl:gap-9">
             <fieldset
               disabled={busy}
               className={preview ? "hidden min-w-0 lg:block" : "min-w-0"}
             >
-              <div className="mb-5 flex min-h-10 flex-wrap items-center justify-between gap-2">
-                <h2 className="font-serif text-3xl tracking-tight text-pine sm:text-4xl">
+              <div className="mb-4 flex min-h-9 flex-wrap items-center justify-between gap-2">
+                <h2 className="font-serif text-[1.75rem] leading-none tracking-tight sm:text-[2rem]">
                   Your portfolio
                 </h2>
                 <span
                   className={
-                    "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold tabular-nums " +
-                    (dirty
-                      ? "bg-amber-100 text-amber-950"
-                      : "bg-mist text-leaf")
+                    "inline-flex items-center gap-1.5 text-sm font-medium tabular-nums " +
+                    (dirty ? "text-amber-900" : "text-muted")
                   }
                 >
                   {draft && !dirty && <Icon name="check" />}
@@ -526,13 +525,13 @@ export default function Editor({
                       : "New draft"}
                 </span>
               </div>
-              <div className="panel divide-y divide-line px-4 sm:px-6">
+              <div className="divide-y divide-line border-y border-line">
                 <details open>
                   <summary className="section-heading">
                     <Icon name="user" />
                     Profile
                   </summary>
-                  <div className="grid min-w-0 gap-5 pb-6">
+                  <div className="grid min-w-0 gap-4 pb-5">
                     <Upload
                       id={p.profile.imageId}
                       change={(file) =>
@@ -578,7 +577,7 @@ export default function Editor({
                     <label>
                       Bio
                       <textarea
-                        rows={4}
+                        rows={3}
                         value={p.bio}
                         onChange={(e) => setP({ ...p, bio: e.target.value })}
                       />
@@ -613,10 +612,12 @@ export default function Editor({
                     <details key={k}>
                       <summary className="section-heading capitalize">
                         <Icon name={k} />
-                        {k}{" "}
-                        <span className="rounded-full bg-canvas px-2 text-sm font-semibold text-muted tabular-nums">
-                          {rows.length}
-                        </span>
+                        {k}
+                        {rows.length > 0 && (
+                          <span className="text-sm font-medium text-muted tabular-nums">
+                            {rows.length}
+                          </span>
+                        )}
                       </summary>
                       {rows.map((row, i) => {
                         const badURL =
@@ -634,7 +635,9 @@ export default function Editor({
                         return (
                           <div
                             key={i}
-                            className="mb-4 grid min-w-0 gap-3 rounded-xl bg-canvas p-4"
+                            role="group"
+                            aria-label={label + " " + (i + 1)}
+                            className="mb-3 grid min-w-0 gap-3 border-b border-line pb-2"
                           >
                             {Object.entries(row).map(([name, val]) =>
                               name === "imageId" ? (
@@ -644,6 +647,12 @@ export default function Editor({
                                   change={(f) =>
                                     upload(f, (id) => update(name, id))
                                   }
+                                />
+                              ) : name === "period" ? (
+                                <Period
+                                  key={rows.length}
+                                  value={val ?? ""}
+                                  change={(period) => update(name, period)}
                                 />
                               ) : (
                                 <label className="capitalize" key={name}>
@@ -672,7 +681,7 @@ export default function Editor({
                               </p>
                             )}
                             <button
-                              className="action min-h-11 justify-self-start"
+                              className="min-h-11 justify-self-end text-sm font-medium text-muted hover:text-red-800 hover:underline"
                               onClick={() =>
                                 setP({
                                   ...p,
@@ -686,7 +695,7 @@ export default function Editor({
                         );
                       })}
                       <button
-                        className="secondary mb-5"
+                        className="mb-3 min-h-11 text-sm font-semibold text-leaf hover:underline"
                         onClick={() =>
                           setP({ ...p, [k]: [...rows, fields[k]] })
                         }
@@ -709,11 +718,11 @@ export default function Editor({
                 id="share"
                 aria-labelledby="share-heading"
                 tabIndex={-1}
-                className="mt-5 grid min-w-0 scroll-mt-24 gap-4 rounded-2xl border border-line bg-mist p-4 sm:p-6"
+                className="mt-6 grid min-w-0 scroll-mt-24 gap-4 border-t border-line pt-5"
               >
                 <h2
                   id="share-heading"
-                  className="font-serif text-3xl tracking-tight text-pine"
+                  className="font-serif text-2xl tracking-tight"
                 >
                   Share your work
                 </h2>
@@ -822,19 +831,16 @@ export default function Editor({
             <section
               className={
                 (preview ? "block" : "hidden") +
-                " min-w-0 lg:sticky lg:top-24 lg:block lg:self-start"
+                " min-w-0 lg:sticky lg:top-22 lg:block lg:self-start"
               }
             >
-              <div className="mb-5 flex min-h-10 flex-wrap items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 font-semibold text-pine">
+              <div className="mb-4 flex min-h-9 items-center">
+                <h2 className="flex items-center gap-2 text-sm font-medium text-muted">
                   <Icon name="show" />
                   Private preview
                 </h2>
-                <span className="text-sm text-muted">
-                  Only you can see this
-                </span>
               </div>
-              <div className="panel overflow-auto lg:max-h-[calc(100svh-11rem)]">
+              <div className="overflow-auto rounded-lg border border-line bg-white shadow-panel lg:max-h-[calc(100svh-10rem)]">
                 <Book p={p} />
               </div>
             </section>

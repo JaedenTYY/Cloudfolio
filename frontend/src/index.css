@@ -64,7 +64,22 @@
 
 @layer components {
   .workspace {
-    @apply mx-auto w-full max-w-[1440px] px-4 sm:px-8 xl:px-14;
+    @apply mx-auto w-full max-w-[1296px] px-4 sm:px-8 lg:w-[90%] lg:px-7 xl:px-12;
+  }
+  .editor :is(.primary, .secondary, textarea, input:not([type="file"])) {
+    @apply rounded-md py-2;
+  }
+  .editor :is(.primary, .secondary) {
+    @apply px-3.5;
+  }
+  .editor .section-heading {
+    @apply min-h-12 gap-2.5 py-3;
+  }
+  .editor svg {
+    @apply size-[18px];
+  }
+  .year-step {
+    @apply grid size-11 place-items-center rounded-md text-pine enabled:hover:bg-mist;
   }
   .panel {
     @apply min-w-0 rounded-2xl border border-line bg-white shadow-panel;
