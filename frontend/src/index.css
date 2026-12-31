@@ -3,7 +3,7 @@
   body {
     font-family: "Avenir Next", "Segoe UI", sans-serif;
     color: #172f29;
-    background: #f5f5ef;
+    background: #fcfbf6;
   }
   button,
   summary {
@@ -23,9 +23,9 @@
     outline: 3px solid #36987b;
     outline-offset: 3px;
   }
-  input:not([type="file"]),
+  input:not([type="file"], [type="checkbox"]),
   textarea {
-    @apply block w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-base font-normal text-stone-900;
+    @apply block w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-base font-normal text-stone-900;
   }
   label {
     @apply grid gap-1.5 text-sm font-semibold;
@@ -39,10 +39,10 @@
 }
 @layer components {
   .primary {
-    @apply rounded-lg bg-[#164c3d] px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-900;
+    @apply rounded-xl bg-[#164c3d] px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-900;
   }
   .secondary {
-    @apply rounded-lg border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-stone-100;
+    @apply rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-stone-100;
   }
   .caption {
     @apply text-xs font-bold uppercase tracking-[.15em];

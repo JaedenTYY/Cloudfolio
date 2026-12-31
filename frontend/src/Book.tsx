@@ -87,6 +87,8 @@ function Photo({
 }
 export function Book({ p, slug }: { p: Content; slug?: string }) {
   const { displayName, headline, imageId } = p.profile;
+  const Title = slug ? "h1" : "h2";
+  const Section = slug ? "h2" : "h3";
   return (
     <article className="overflow-hidden bg-[#fffdf7] text-[#163d32] [overflow-wrap:anywhere]">
       <div className="h-40 sm:h-52">
@@ -101,9 +103,9 @@ export function Book({ p, slug }: { p: Content; slug?: string }) {
           />
         )}
         <header className={imageId ? "" : "pt-10"}>
-          <h1 className="font-serif text-5xl tracking-tight sm:text-6xl">
+          <Title className="font-serif text-5xl tracking-tight sm:text-6xl">
             {displayName || "Your name"}
-          </h1>
+          </Title>
           <p className="mt-3 text-xl text-[#976039]">{headline}</p>
           <p className="mt-6 whitespace-pre-wrap leading-7">{p.bio}</p>
           <div className="mt-5 flex flex-wrap gap-2">
@@ -119,7 +121,7 @@ export function Book({ p, slug }: { p: Content; slug?: string }) {
         </header>
         {p.projects.length > 0 && (
           <section className="mt-10 border-t border-stone-300 pt-6">
-            <h2 className="font-serif text-3xl">Selected projects</h2>
+            <Section className="font-serif text-3xl">Selected projects</Section>
             {p.projects.map((x, i) => (
               <div key={i} className="mt-6">
                 {x.imageId && (
@@ -154,7 +156,7 @@ export function Book({ p, slug }: { p: Content; slug?: string }) {
                 className="mt-10 border-t border-stone-300 pt-6"
                 key={name}
               >
-                <h2 className="font-serif text-3xl">{name}</h2>
+                <Section className="font-serif text-3xl">{name}</Section>
                 {rows.map(([title, place, time], i) => (
                   <div key={i} className="mt-5">
                     <strong>{title}</strong>

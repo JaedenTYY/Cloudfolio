@@ -6,12 +6,17 @@ import {
   cleanup,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, it, expect, vi } from "vitest";
+import { beforeEach, afterEach, it, expect, vi } from "vitest";
 import App from "./App";
+import { suggestedSlug, validSlug } from "./lib/portfolio";
 import { downloadResume } from "./lib/resumePdf";
 
 vi.mock("./lib/resumePdf", () => ({ downloadResume: vi.fn() }));
 
+beforeEach(() => {
+  // jsdom has no canvas. The browser walkthrough decodes the exported PNG.
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+});
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -230,6 +235,77 @@ it("validates, previews and replaces images before saving the final ID", async (
   expect(String(mock.mock.calls[5][1]?.body)).toContain('"imageId":"pic"');
 });
 
+it("suggests valid addresses for short, accented and non-Latin names", () => {
+  expect(suggestedSlug("  ")).toBe("");
+  expect(suggestedSlug("  Zoë O’Neill – Lim ")).toBe("zoe-oneill-lim");
+  expect(suggestedSlug("Li")).toBe("li-portfolio");
+  expect(suggestedSlug("Łukasz Straße")).toBe("lukasz-strasse");
+  for (const name of [
+    "蔡伟明",
+    "مريم",
+    "x".repeat(39) + " y",
+    "A".repeat(80),
+  ]) {
+    expect(validSlug(suggestedSlug(name))).toBe(true);
+  }
+});
+
+it("follows display name edits until the owner chooses an address", async () => {
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(user))
+    .mockResolvedValueOnce(json(draft));
+  render(<App />);
+  const name = await screen.findByLabelText("Display name");
+  const address = screen.getByLabelText("Public address");
+  fireEvent.change(name, { target: { value: "Ada Lim" } });
+  expect(address).toHaveValue("ada-lim");
+  fireEvent.change(address, { target: { value: "custom" } });
+  fireEvent.change(name, { target: { value: "Grace Lim" } });
+  expect(address).toHaveValue("custom");
+  fireEvent.click(screen.getByText("Use my name"));
+  expect(address).toHaveValue("grace-lim");
+  fireEvent.change(name, { target: { value: "Grace Tan" } });
+  expect(address).toHaveValue("grace-tan");
+});
+
+it("keeps the live link on a cancelled or taken rename, then changes and removes sharing", async () => {
+  const mock = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(user))
+    .mockResolvedValueOnce(json({ ...draft, publishedSlug: "original" }))
+    .mockResolvedValueOnce(json({ code: "slug_taken", error: "Taken" }, 409))
+    .mockResolvedValueOnce(
+      json({ ...draft, revision: 2, publishedSlug: "updated" }),
+    )
+    .mockResolvedValueOnce(json({ ...draft, revision: 3 }));
+  vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+  render(<App />);
+  const address = await screen.findByLabelText("Public address");
+  const update = screen.getByText("Update live page");
+  expect(address).toHaveValue("original");
+  fireEvent.change(address, { target: { value: "taken" } });
+  fireEvent.click(update);
+  expect(mock).toHaveBeenCalledTimes(2);
+  fireEvent.click(update);
+  expect(await screen.findByText(/address is taken/)).toHaveAttribute(
+    "aria-live",
+    "polite",
+  );
+  expect(
+    screen.getByRole("img", { name: /QR code.*original/ }),
+  ).toBeInTheDocument();
+  fireEvent.change(address, { target: { value: "updated" } });
+  fireEvent.click(update);
+  expect(
+    await screen.findByRole("img", { name: /QR code.*updated/ }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /original/ })).toBeNull();
+  fireEvent.click(screen.getByText("Unpublish"));
+  await screen.findByText("Portfolio unpublished.");
+  expect(screen.queryByRole("img", { name: /QR code/ })).toBeNull();
+  expect(screen.queryByText("Copy live link")).toBeNull();
+});
+
 it("publishes the current version and links the public page", async () => {
   const mock = vi
     .spyOn(globalThis, "fetch")
@@ -239,12 +315,14 @@ it("publishes the current version and links the public page", async () => {
       json({ ...draft, revision: 2, publishedSlug: "ada" }),
     );
   render(<App />);
-  fireEvent.change(await screen.findByLabelText("Public address"), {
-    target: { value: "ada" },
-  });
+  expect(await screen.findByLabelText("Public address")).toHaveValue("ada");
+  expect(screen.queryByRole("img", { name: /QR code/ })).toBeNull();
   fireEvent.click(screen.getByText("Publish"));
   await waitFor(() =>
-    expect(screen.getByText(/View \/p/)).toHaveAttribute("href", "/p/ada"),
+    expect(screen.getByRole("link", { name: /\/p\// })).toHaveAttribute(
+      "href",
+      "/p/ada",
+    ),
   );
   expect(mock.mock.calls[2][0]).toBe("/api/v1/portfolio/publish");
 });
@@ -265,14 +343,18 @@ it("keeps the edited public address when saving a draft", async () => {
     .mockResolvedValueOnce(json({ ...old, revision: 2 }));
   render(<App />);
   const address = await screen.findByLabelText("Public address");
-  fireEvent.change(address, { target: { value: "new-name" } });
   fireEvent.change(screen.getByLabelText("Display name"), {
     target: { value: "Grace" },
   });
+  expect(address).toHaveValue("older-name");
+  fireEvent.change(address, { target: { value: "new-name" } });
   fireEvent.click(screen.getByText("Save draft"));
   await screen.findByText("Draft saved.");
   expect(address).toHaveValue("new-name");
-  expect(screen.getByText(/View \/p/)).toHaveAttribute("href", "/p/older-name");
+  expect(screen.getByRole("link", { name: /\/p\// })).toHaveAttribute(
+    "href",
+    "/p/older-name",
+  );
 });
 
 it("ends an expired local session without asking for a password", async () => {
@@ -413,6 +495,12 @@ it("identifies the field preventing a save or publication before sending a reque
 });
 
 it("shares only the published slug while its replacement is being typed", async () => {
+  const image = vi
+    .spyOn(HTMLCanvasElement.prototype, "toDataURL")
+    .mockReturnValue("data:image/png;base64,AA==");
+  const download = vi
+    .spyOn(HTMLAnchorElement.prototype, "click")
+    .mockImplementation(() => {});
   vi.spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(json(user))
     .mockResolvedValueOnce(json({ ...draft, publishedSlug: "original" }));
@@ -423,9 +511,20 @@ it("shares only the published slug while its replacement is being typed", async 
     fireEvent.change(await screen.findByLabelText("Public address"), {
       target: { value: "replacement" },
     });
+    fireEvent.click(screen.getByText("Download QR"));
+    expect(image).toHaveBeenCalledWith("image/png");
+    expect(download.mock.contexts[0]).toHaveProperty(
+      "download",
+      "original-qr.png",
+    );
     fireEvent.click(screen.getByText("Copy live link"));
     await screen.findByText("Live link copied.");
     expect(writeText).toHaveBeenCalledWith(location.origin + "/p/original");
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    fireEvent.click(screen.getByText("Copy live link"));
+    expect(await screen.findByLabelText("Live link")).toHaveValue(
+      location.origin + "/p/original",
+    );
   } finally {
     vi.unstubAllGlobals();
   }

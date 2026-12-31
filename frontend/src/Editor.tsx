@@ -9,10 +9,18 @@ import {
   type Session,
   type Version,
 } from "./lib/api";
-import { draftProblem, publicLink, validSlug } from "./lib/portfolio";
+import {
+  draftProblem,
+  publicLink,
+  suggestedSlug,
+  validSlug,
+} from "./lib/portfolio";
 import { Book, Brand } from "./Book";
 import { Login } from "./Login";
 import Resume from "./Resume";
+import LiveLink from "./LiveLink";
+
+type ShareState = { editedSlug?: string; taken?: boolean; notice?: string };
 
 const blank: Content = {
   profile: { displayName: "", headline: "", imageId: null },
@@ -62,7 +70,7 @@ function Upload({
         />
       </label>
       {id && (
-        <button className="action" onClick={() => change(null)}>
+        <button className="action min-h-11" onClick={() => change(null)}>
           Remove image
         </button>
       )}
@@ -88,8 +96,10 @@ export default function Editor({
 }) {
   const [p, setP] = useState(blank);
   const [draft, setDraft] = useState<Draft>();
-  const [slug, setSlug] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [share, setShare] = useState<ShareState>({});
+  const { editedSlug } = share;
+  const [operation, setOperation] = useState("");
+  const busy = !!operation;
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -101,6 +111,31 @@ export default function Editor({
   const [skills, setSkills] = useState("");
   const [reload, setReload] = useState(0);
   const staged = useRef(new Set<string>());
+  const account = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!share.notice) return;
+    const timer = window.setTimeout(() => {
+      setShare((current) => ({ ...current, notice: undefined }));
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [share.notice]);
+  useEffect(() => {
+    const closeOutside = (event: Event) => {
+      const menu = account.current;
+      if (
+        menu?.open &&
+        event.target instanceof Node &&
+        !menu.contains(event.target)
+      )
+        menu.open = false;
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
+    };
+  }, []);
   useEffect(() => {
     if (deadline === undefined) return;
     const check = () => {
@@ -137,20 +172,34 @@ export default function Editor({
   }, [p, session]);
   const dirty = p !== (draft?.portfolio ?? blank);
   const problem = dirty ? draftProblem(p) : "";
+  const suggested = suggestedSlug(p.profile.displayName);
+  const published = draft?.publishedSlug;
+  const slug = editedSlug ?? published ?? suggested;
+  const renaming = published && published !== slug;
   const addressValid = validSlug(slug);
+  const addressError =
+    share.taken && !dirty
+      ? "That address is taken. Try adding a word or number."
+      : !addressValid && (slug || editedSlug !== undefined)
+        ? "Use 3–40 lowercase letters or digits with single hyphens between words."
+        : "";
   const version: Version = draft
     ? { revision: draft.revision, draftId: draft.draftId }
     : { revision: 0 };
-  function apply(d?: Draft, address = d?.publishedSlug ?? "") {
+  function apply(d?: Draft, sharing: ShareState = {}) {
     setDraft(d);
     setP(d?.portfolio ?? blank);
     setSkills(d?.portfolio.skills.join(", ") ?? "");
-    setSlug(address);
+    setShare(sharing);
     setPending(undefined);
     setLoaded(true);
   }
   function fail(e: unknown) {
     if (e instanceof ApiError) {
+      if (e.code === "slug_taken") {
+        setShare((prev) => ({ ...prev, taken: true }));
+        return;
+      }
       if (e.code === "unauthenticated" || e.code === "csrf_failed") {
         setResume(true);
         return;
@@ -181,8 +230,8 @@ export default function Editor({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-  async function run(job: () => Promise<void>) {
-    setBusy(true);
+  async function run(action: string, job: () => Promise<void>) {
+    setOperation(action);
     setError("");
     setNotice("");
     try {
@@ -190,7 +239,7 @@ export default function Editor({
     } catch (e) {
       fail(e);
     } finally {
-      setBusy(false);
+      setOperation("");
     }
   }
   function upload(file: File | null, put: (id: string | null) => void) {
@@ -202,7 +251,7 @@ export default function Editor({
       setError("Choose an image under 2 MB.");
       return;
     }
-    void run(async () => {
+    void run("Uploading…", async () => {
       const { imageId } = await request<{ imageId: string }>(
         "images",
         "POST",
@@ -214,7 +263,7 @@ export default function Editor({
     });
   }
   function save() {
-    void run(async () => {
+    void run("Saving…", async () => {
       const d = await request<Draft>(
         "portfolio",
         "PUT",
@@ -222,20 +271,31 @@ export default function Editor({
         session,
       );
       staged.current.clear();
-      apply(d, slug);
+      apply(d, { editedSlug });
       setNotice("Draft saved.");
     });
   }
   function publish(live: boolean) {
-    void run(async () => {
+    if (
+      live &&
+      renaming &&
+      !confirm(
+        "Change your public address? The old link and QR code will no longer lead to your portfolio.",
+      )
+    )
+      return;
+    setShare({ editedSlug });
+    void run(live ? "Publishing…" : "Unpublishing…", async () => {
       const d = await request<Draft>(
         "portfolio/" + (live ? "publish" : "unpublish"),
         "POST",
         live ? { ...version, slug } : version,
         session,
       );
-      apply(d);
-      setNotice(live ? "Your portfolio is live." : "Portfolio unpublished.");
+      apply(d, {
+        editedSlug: live ? undefined : (published ?? undefined),
+        notice: live ? "Your portfolio is live." : "Portfolio unpublished.",
+      });
     });
   }
   function remove() {
@@ -246,7 +306,7 @@ export default function Editor({
       )
     )
       return;
-    void run(async () => {
+    void run("Deleting…", async () => {
       await request(
         "portfolio",
         "DELETE",
@@ -261,7 +321,7 @@ export default function Editor({
   }
   function logout(all: boolean) {
     if (dirty && !confirm("Discard unsaved edits and sign out?")) return;
-    void run(async () => {
+    void run("Signing out…", async () => {
       try {
         await request(
           all ? "logout-all" : "logout",
@@ -309,30 +369,63 @@ export default function Editor({
     );
   return (
     <main>
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-white px-[5%] py-4">
+      <h1 className="sr-only">Portfolio editor</h1>
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-white px-[5%] py-4 max-sm:justify-center">
         <Brand />
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          {loaded && !pending && (
+            <a
+              className={
+                (preview ? "hidden lg:inline-flex" : "inline-flex") +
+                " action min-h-11 items-center"
+              }
+              href="#share"
+            >
+              Share
+            </a>
+          )}
           <button
-            className="secondary lg:hidden"
+            className="secondary px-3 lg:hidden"
+            disabled={!loaded || !!pending}
             onClick={() => setPreview(!preview)}
           >
             {preview ? "Edit" : "Preview"}
           </button>
           <button
-            className="primary"
+            className="primary max-sm:px-3"
             disabled={busy || !dirty || !loaded || !!pending || !!problem}
             onClick={save}
           >
-            {busy ? "Working…" : "Save draft"}
+            {operation === "Saving…" ? operation : "Save draft"}
           </button>
-          <details className="relative">
+          <details
+            ref={account}
+            className="relative"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.currentTarget.open = false;
+                e.currentTarget.querySelector("summary")?.focus();
+              }
+            }}
+          >
             <summary
-              className="grid size-10 place-items-center rounded-full bg-[#dce9db] p-0 uppercase"
+              className="grid size-11 place-items-center rounded-full bg-[#dce9db] p-0"
               aria-label="Account"
             >
-              {session.email[0]}
+              <svg
+                aria-hidden="true"
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                fill="none"
+              >
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 21a8 8 0 0 1 16 0" />
+              </svg>
             </summary>
-            <div className="absolute right-0 z-20 mt-2 grid w-60 gap-4 rounded-xl bg-white p-5 text-sm shadow-xl">
+            <div className="absolute right-0 z-20 mt-2 grid w-60 gap-4 rounded-xl border border-stone-200 bg-white p-5 text-sm shadow-xl">
               <span className="truncate">{session.email}</span>
               {deadline !== undefined && (
                 <span>
@@ -411,10 +504,10 @@ export default function Editor({
           <div className="grid gap-10 lg:grid-cols-[minmax(330px,2fr)_minmax(0,3fr)]">
             <fieldset
               disabled={busy}
-              className={preview ? "hidden lg:block" : "min-w-0"}
+              className={preview ? "hidden min-w-0 lg:block" : "min-w-0"}
             >
               <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
-                <h1 className="font-serif text-3xl">Your portfolio</h1>
+                <h2 className="font-serif text-3xl">Your portfolio</h2>
                 <span className="rounded-full bg-[#e4e9d9] px-3 py-1 text-xs">
                   {dirty
                     ? "Unsaved edits"
@@ -565,7 +658,7 @@ export default function Editor({
                               </p>
                             )}
                             <button
-                              className="action justify-self-start"
+                              className="action min-h-11 justify-self-start"
                               onClick={() =>
                                 setP({
                                   ...p,
@@ -597,79 +690,114 @@ export default function Editor({
               >
                 Create résumé PDF
               </button>
-              <section className="mt-5 grid gap-4 rounded-2xl bg-[#e0ebde] p-6">
-                <h2 className="font-serif text-2xl">Share your work</h2>
-                {draft?.publishedSlug && (
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <a
-                      className="action break-all"
-                      target="_blank"
-                      rel="noreferrer"
-                      href={"/p/" + draft.publishedSlug}
+              <section
+                id="share"
+                aria-labelledby="share-heading"
+                tabIndex={-1}
+                className="mt-5 grid min-w-0 scroll-mt-5 gap-4 rounded-2xl border border-[#d3e3d3] bg-[#e5f0e6] p-4 sm:p-6"
+              >
+                <h2 id="share-heading" className="font-serif text-2xl">
+                  Share your work
+                </h2>
+                {share.notice && (
+                  <p
+                    role="status"
+                    className="text-sm font-semibold text-emerald-900"
+                  >
+                    {share.notice}
+                  </p>
+                )}
+                {published && <LiveLink key={published} slug={published} />}
+                <div className="grid min-w-0 gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <label htmlFor="address">Public address</label>
+                    {suggested &&
+                      (slug !== suggested ||
+                        (!published && editedSlug !== undefined)) && (
+                        <button
+                          className="action min-h-11"
+                          onClick={() =>
+                            setShare({
+                              editedSlug: published ? suggested : undefined,
+                            })
+                          }
+                        >
+                          Use my name
+                        </button>
+                      )}
+                  </div>
+                  <div className="relative">
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-1/2 left-3 -translate-y-1/2 text-stone-500"
                     >
-                      View /p/{draft.publishedSlug} ↗
-                    </a>
+                      /p/
+                    </span>
+                    <input
+                      id="address"
+                      className="pl-10"
+                      placeholder="your-name"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      aria-invalid={!!addressError}
+                      aria-describedby="slug-hint"
+                      value={slug}
+                      onChange={(e) => setShare({ editedSlug: e.target.value })}
+                    />
+                  </div>
+                  {addressValid && !addressError && slug !== published && (
+                    <p className="text-sm [overflow-wrap:anywhere]">
+                      {location.origin}/p/{slug}
+                    </p>
+                  )}
+                  <p
+                    id="slug-hint"
+                    aria-live="polite"
+                    aria-atomic="true"
+                    className={
+                      addressError
+                        ? "text-sm text-red-800"
+                        : "text-sm text-stone-700"
+                    }
+                  >
+                    {addressError ||
+                      (dirty || !draft
+                        ? "Save your draft before publishing."
+                        : renaming
+                          ? "Updating will replace your live link and QR code."
+                          : published
+                            ? "Edit the address and update your live page to change its link."
+                            : "You can edit this address before or after publishing.")}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    className="primary flex-1"
+                    disabled={
+                      !draft || dirty || !addressValid || !!addressError
+                    }
+                    onClick={() => publish(true)}
+                  >
+                    {operation === "Publishing…"
+                      ? operation
+                      : published
+                        ? "Update live page"
+                        : "Publish"}
+                  </button>
+                  {published && (
                     <button
                       className="secondary"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(
-                            location.origin + "/p/" + draft.publishedSlug,
-                          );
-                          setNotice("Live link copied.");
-                        } catch {
-                          setNotice(
-                            "Copy the address from the live link above.",
-                          );
-                        }
-                      }}
+                      disabled={dirty}
+                      onClick={() => publish(false)}
                     >
-                      Copy live link
+                      {operation === "Unpublishing…" ? operation : "Unpublish"}
                     </button>
-                  </div>
-                )}
-                <label>
-                  Public address
-                  <input
-                    placeholder="your-name"
-                    aria-invalid={!!slug && !addressValid}
-                    aria-describedby="slug-hint"
-                    value={slug}
-                    onChange={(e) => setSlug(e.target.value)}
-                  />
-                </label>
-                <p
-                  id="slug-hint"
-                  className={
-                    slug && !addressValid ? "text-sm text-red-800" : "text-sm"
-                  }
-                >
-                  {slug && !addressValid
-                    ? "Use 3–40 lowercase letters or digits with single hyphens between words."
-                    : dirty
-                      ? "Save your draft before publishing."
-                      : "3–40 lowercase letters, digits or single hyphens."}
-                </p>
-                <button
-                  className="primary"
-                  disabled={!draft || dirty || !addressValid}
-                  onClick={() => publish(true)}
-                >
-                  {draft?.publishedSlug ? "Update live page" : "Publish"}
-                </button>
-                {draft?.publishedSlug && (
-                  <button
-                    className="secondary"
-                    disabled={dirty}
-                    onClick={() => publish(false)}
-                  >
-                    Unpublish
-                  </button>
-                )}
+                  )}
+                </div>
               </section>
               {draft && (
                 <button
-                  className="mt-6 text-sm text-red-800 underline"
+                  className="mt-3 min-h-11 text-sm font-semibold text-red-800 underline underline-offset-4"
                   onClick={remove}
                 >
                   Delete portfolio
