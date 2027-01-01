@@ -7,12 +7,12 @@ import (
 	"unicode/utf8"
 )
 
-// ErrWeakPassword is returned only for new accounts.
+// ErrWeakPassword is returned for new accounts and changed passwords.
 var ErrWeakPassword = errors.New("weak_password")
 
 var predictable = regexp.MustCompile(`^(password|passw0rd|qwerty|qwertyuiop|letmein|welcome|cloudfolio|iloveyou|admin|abc123|1234567890|0123456789|abcdefghijklmnopqrstuvwxyz)+[0-9!@#$%^&*._-]*$`)
 
-// Apply the new policy at registration only. Hash the original, untrimmed
+// Apply the policy to new passwords, never at sign-in. Hash the original, untrimmed
 // password so spaces and Unicode remain significant at login.
 func weakPassword(password, email string) bool {
 	passwordTrimmed := strings.TrimSpace(password)

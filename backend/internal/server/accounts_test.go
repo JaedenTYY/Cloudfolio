@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jaedentyy/cloudfolio/backend/internal/config"
 	"github.com/jaedentyy/cloudfolio/backend/internal/handler"
+	"github.com/jaedentyy/cloudfolio/backend/internal/portfolio"
 	"github.com/jaedentyy/cloudfolio/backend/internal/repository"
 	"github.com/jaedentyy/cloudfolio/backend/internal/service"
 	"image"
@@ -99,6 +100,13 @@ func TestAccountAndImageLocal(t *testing.T) {
 		if w.Code != want {
 			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body.String())
 		}
+		if path == "password" && want == 200 {
+			c := w.Result().Cookies()[0]
+			if !c.Secure || !c.HttpOnly || c.MaxAge != 3600 {
+				t.Fatal("expected a secure replacement cookie")
+			}
+			cookie = c.Name + "=" + c.Value
+		}
 		if path == "login" && want == 200 {
 			responseCookies := w.Result().Cookies()
 			if len(responseCookies) != 2 || !strings.HasSuffix(responseCookies[1].Name, "cloudfolio_preauth") || responseCookies[1].MaxAge >= 0 {
@@ -182,6 +190,48 @@ func TestAccountAndImageLocal(t *testing.T) {
 	cookie = first
 	call("GET", "me", "", 401)
 	csrf = call("POST", "login", auth, 200)["csrfToken"].(string)
+	// Changing the password keeps this browser signed in and ends the other session.
+	other, otherCSRF := cookie, csrf
+	csrf = call("POST", "login", auth, 200)["csrfToken"].(string)
+	var account struct{ Email, Password string }
+	if err := json.Unmarshal([]byte(auth), &account); err != nil {
+		t.Fatal(err)
+	}
+	change := func(current, next string) string {
+		return fmt.Sprintf(`{"currentPassword":"%s","newPassword":"%s"}`, current, next)
+	}
+	token := csrf
+	csrf = ""
+	call("POST", "password", change(account.Password, "river-stone-77"), 403)
+	csrf = token
+	if call("POST", "password", change("wrong-password", "river-stone-77"), 400)["code"] != "wrong_password" {
+		t.Fatal("expected wrong_password")
+	}
+	if call("POST", "password", change(account.Password, account.Password), 400)["code"] != "same_password" {
+		t.Fatal("expected same_password")
+	}
+	if call("POST", "password", change(account.Password, "password1"), 400)["code"] != "weak_password" {
+		t.Fatal("expected weak_password")
+	}
+	call("GET", "me", "", 200)
+	stale := cookie
+	csrf = call("POST", "password", change(account.Password, "river-stone-77"), 200)["csrfToken"].(string)
+	if call("GET", "me", "", 200)["csrfToken"] != csrf {
+		t.Fatal("expected the replacement session")
+	}
+	current, currentCSRF := cookie, csrf
+	for _, old := range []string{other, stale} {
+		cookie, csrf = old, otherCSRF
+		call("GET", "me", "", 401)
+	}
+	call("POST", "login", auth, 401)
+	call("POST", "login", fmt.Sprintf(`{"email":"%s","password":"river-stone-77"}`, account.Email), 200)
+	cookie, csrf = current, currentCSRF
+	// A change based on an older account version must not overwrite a newer one.
+	late := repository.Account{UserID: me["userId"].(string), Version: 1}
+	if err := db.ChangePassword(ctx, late, "late", repository.Session{}); err != portfolio.ErrConflict {
+		t.Fatalf("expected a conflict, got %v", err)
+	}
 	call("POST", "logout", "", 204)
 	call("GET", "me", "", 401)
 }

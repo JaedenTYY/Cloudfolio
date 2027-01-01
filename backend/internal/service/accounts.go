@@ -20,6 +20,7 @@ type AccountStore interface {
 	Register(context.Context, repository.Account) error
 	AccountByEmail(context.Context, string) (repository.Account, error)
 	Account(context.Context, string) (repository.Account, error)
+	ChangePassword(context.Context, repository.Account, string, repository.Session) error
 	PutSession(context.Context, string, repository.Session) error
 	Session(context.Context, string) (repository.Session, error)
 	Revoke(context.Context, string, string, bool) error
@@ -46,6 +47,12 @@ func sessionIdentity(a repository.Account, session repository.Session) Identity 
 
 // ErrCredentials avoids revealing which credential was incorrect.
 var ErrCredentials = errors.New("invalid_credentials")
+
+// Both errors are safe to show because the caller is already signed in.
+var (
+	ErrWrongPassword = errors.New("wrong_password")
+	ErrSamePassword  = errors.New("same_password")
+)
 
 // Bound Argon2 memory on a one GiB instance.
 var hashSlots = make(chan struct{}, 4)
@@ -101,6 +108,44 @@ func (s Accounts) Credentials(ctx context.Context, email, password string, regis
 		return Identity{}, "", err
 	}
 	if err := s.Store.PutSession(ctx, digest(token), session); err != nil {
+		return Identity{}, "", err
+	}
+	return sessionIdentity(a, session), token, nil
+}
+
+// ChangePassword requires the current password so that an unlocked browser is
+// not enough to take over an account. It signs out every other session.
+func (s Accounts) ChangePassword(ctx context.Context, id, current, next string) (Identity, string, error) {
+	if len(current) < 8 || len(current) > 256 {
+		return Identity{}, "", ErrWrongPassword
+	}
+	a, err := s.Store.Account(ctx, id)
+	if err != nil {
+		return Identity{}, "", err
+	}
+	hash, err := passwordHash(ctx, current, a.Salt)
+	if err != nil {
+		return Identity{}, "", err
+	}
+	if subtle.ConstantTimeCompare(hash, a.Hash) != 1 {
+		return Identity{}, "", ErrWrongPassword
+	}
+	if next == current {
+		return Identity{}, "", ErrSamePassword
+	}
+	if weakPassword(next, a.Email) {
+		return Identity{}, "", ErrWeakPassword
+	}
+	a.Salt = []byte(rand.Text())
+	if a.Hash, err = passwordHash(ctx, next, a.Salt); err != nil {
+		return Identity{}, "", err
+	}
+	a.Version++
+	session, token, err := issueSession(a, time.Now())
+	if err != nil {
+		return Identity{}, "", err
+	}
+	if err := s.Store.ChangePassword(ctx, a, digest(token), session); err != nil {
 		return Identity{}, "", err
 	}
 	return sessionIdentity(a, session), token, nil

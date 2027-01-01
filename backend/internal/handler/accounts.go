@@ -20,6 +20,7 @@ type Accounts struct {
 }
 
 const cookieName = "cloudfolio_session"
+const weakPasswordHelp = "Use at least 8 characters. Avoid your email, common passwords and repeated patterns. Maximum 256 bytes."
 
 func (h Accounts) cookie(c *gin.Context, token string, age int) {
 	http.SetCookie(c.Writer, &http.Cookie{Name: cookieName, Value: token, MaxAge: age, Path: "/", HttpOnly: true, Secure: h.Secure, SameSite: http.SameSiteLaxMode})
@@ -59,7 +60,7 @@ func (h Accounts) Credentials(c *gin.Context) {
 	case portfolio.ErrInvalid:
 		c.JSON(400, gin.H{"code": "invalid_input", "error": "Enter a valid email and password."})
 	case service.ErrWeakPassword:
-		c.JSON(400, gin.H{"code": "weak_password", "error": "Use at least 8 characters. Avoid your email, common passwords and repeated patterns. Maximum 256 bytes."})
+		c.JSON(400, gin.H{"code": "weak_password", "error": weakPasswordHelp})
 	case repository.ErrEmail:
 		c.JSON(409, gin.H{"code": "email_taken", "error": "Email already registered."})
 	case service.ErrCredentials:
@@ -72,6 +73,37 @@ func (h Accounts) Credentials(c *gin.Context) {
 		h.cookie(c, token, int(service.SessionLifetime/time.Second))
 		http.SetCookie(c.Writer, &http.Cookie{Name: h.preAuthCookie(), Path: "/", Secure: h.Secure, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
 		c.JSON(200, user)
+	default:
+		portfolioError(c, portfolio.Version{}, err)
+	}
+}
+
+// Password changes the signed-in owner's password and replaces this browser's cookie.
+func (h Accounts) Password(c *gin.Context) {
+	var input struct {
+		Current string `json:"currentPassword"`
+		Next    string `json:"newPassword"`
+	}
+	if err := decode(c, &input); err != nil {
+		portfolioError(c, portfolio.Version{}, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 8*time.Second)
+	defer cancel()
+	user, token, err := h.Service.ChangePassword(ctx, c.GetString("userId"), input.Current, input.Next)
+	switch err {
+	case nil:
+		h.cookie(c, token, int(service.SessionLifetime/time.Second))
+		c.JSON(200, user)
+	// Not 401, which tells React that the session itself has ended.
+	case service.ErrWrongPassword:
+		c.JSON(400, gin.H{"code": err.Error(), "error": "Your current password is incorrect."})
+	case service.ErrSamePassword:
+		c.JSON(400, gin.H{"code": err.Error(), "error": "Choose a password that is different from your current one."})
+	case service.ErrWeakPassword:
+		c.JSON(400, gin.H{"code": err.Error(), "error": weakPasswordHelp})
+	case portfolio.ErrConflict:
+		c.JSON(409, gin.H{"code": "account_changed", "error": "Your account was changed on another device. Sign in again."})
 	default:
 		portfolioError(c, portfolio.Version{}, err)
 	}

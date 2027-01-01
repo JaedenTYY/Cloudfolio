@@ -16,11 +16,11 @@ For known routes, switch on the stable code. Display the safe error message. Nev
 
 | Status | Codes |
 | --- | --- |
-| 400 | invalid_input, weak_password |
+| 400 | invalid_input, weak_password, wrong_password, same_password |
 | 401 | invalid_credentials, unauthenticated |
 | 403 | csrf_failed |
 | 404 | not_found (includes another owner's image) |
-| 409 | email_taken, revision_conflict, upload_conflict, slug_taken, image_in_use, deletion_pending |
+| 409 | email_taken, account_changed, revision_conflict, upload_conflict, slug_taken, image_in_use, deletion_pending |
 | 412 | precondition_failed |
 | 413 / 415 | too_large, image_limit / unsupported_media |
 | 500 / 503 | internal_error / unavailable, cleanup_incomplete |
@@ -35,10 +35,13 @@ For known routes, switch on the stable code. Display the safe error message. Nev
 | GET /me | — | 200 session |
 | POST /logout | — | 204, revoke session and clear cookie |
 | POST /logout-all | — | 204, increment sessionVersion and clear cookie |
+| POST /password | currentPassword, newPassword | 200 session and Set-Cookie |
 
 Credentials contain email and password strings. The registration response is the identity alone. Login and /me return the same session shape. Logout endpoints return an empty body. On 401, clear the cached identity and ask for sign-in while preserving unsaved edits.
 
 **New passwords** must contain at least 8 Unicode characters after trimming outer whitespace and fit within 256 UTF-8 bytes before trimming. Reject the email address, common choices, exact repetitions and strings containing fewer than four distinct characters after case folding. Hash the original password with Argon2id. Sign-in still accepts existing 8–256 byte passwords. The browser estimates Weak, Fair or Strong locally. Go enforces the registration policy even when the caller skips the form.
+
+**Changing a password** requires a session, the CSRF token and the current password. The new password follows the same policy and must differ from the current one. One transaction stores the new salt and hash, increments sessionVersion and creates a replacement session, so every other session ends and this browser stays signed in for another hour. The write is conditional on the previous sessionVersion. If another change or global sign-out finished first, return 409 account_changed and ask for sign-in. A wrong current password returns 400, not 401, because the session is still valid. There is no reset for a forgotten password.
 
 **Session lifetime** is one hour from login. The cookie lasts 3,600 seconds. The JWT exp claim and DynamoDB expiresAt share a Unix timestamp in seconds. At that deadline Go returns 401 unauthenticated even if DynamoDB has yet to delete the row. Activity never extends the deadline. React prompts for sign-in and keeps the current draft in the open tab until the same account resumes or the user discards it.
 

@@ -89,6 +89,28 @@ func (s *Storage) PutSession(ctx context.Context, hash string, session Session) 
 	return err
 }
 
+// ChangePassword stores the new hash and the caller's new session together.
+// The raised version revokes every older session. A password change or global
+// sign-out that finished first makes this one fail instead of overwriting it.
+func (s *Storage) ChangePassword(ctx context.Context, a Account, hash string, session Session) error {
+	data, err := attributevalue.MarshalMap(session)
+	if err != nil {
+		return err
+	}
+	data["PK"] = str("SESSION#" + hash)
+	data["SK"] = str("SESSION")
+	profile := &types.Update{
+		TableName: &s.table, Key: ownerKey(a.UserID, "PROFILE"),
+		UpdateExpression:    aws.String("SET salt = :salt, passwordHash = :hash, sessionVersion = :next"),
+		ConditionExpression: aws.String("sessionVersion = :current"),
+		ExpressionAttributeValues: item{
+			":salt": &types.AttributeValueMemberB{Value: a.Salt}, ":hash": &types.AttributeValueMemberB{Value: a.Hash},
+			":next": number(a.Version), ":current": number(a.Version - 1),
+		},
+	}
+	return s.transact(ctx, []write{{Update: profile}, {Put: &types.Put{TableName: &s.table, Item: data}}}, []error{portfolio.ErrConflict})
+}
+
 // Session reads a token by digest.
 func (s *Storage) Session(ctx context.Context, hash string) (Session, error) {
 	var a Session

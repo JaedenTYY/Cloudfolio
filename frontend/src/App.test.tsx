@@ -399,6 +399,84 @@ it("fetches only public data on a direct visit", async () => {
   expect(mock.mock.calls.map((c) => c[0])).toEqual(["/api/v1/public/ada"]);
 });
 
+it("changes the password, keeps unsaved edits and uses the new session", async () => {
+  const renewed = { ...user, csrfToken: "renewed" };
+  const mock = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(user))
+    .mockResolvedValueOnce(json(draft))
+    .mockResolvedValueOnce(
+      json(
+        {
+          code: "wrong_password",
+          error: "Your current password is incorrect.",
+        },
+        400,
+      ),
+    )
+    .mockResolvedValueOnce(json(renewed))
+    .mockResolvedValueOnce(json({ ...draft, revision: 2 }));
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText("Display name"), {
+    target: { value: "Unsaved name" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+  const type = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const submit = screen.getByRole("button", { name: "Change password" });
+  expect(screen.getByLabelText("Current password")).toHaveFocus();
+  type("Current password", "maple-42");
+  type("New password", "maple-42");
+  type("Repeat new password", "maple-42");
+  expect(screen.getByRole("alert")).toHaveTextContent("different");
+  expect(submit).toBeDisabled();
+  type("New password", "short");
+  type("Repeat new password", "short");
+  expect(submit).toBeDisabled();
+  type("New password", "river-stone-77");
+  expect(screen.getByRole("alert")).toHaveTextContent("match");
+  expect(submit).toBeDisabled();
+  type("Repeat new password", "river-stone-77");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(mock).toHaveBeenCalledTimes(2);
+  fireEvent.click(submit);
+  expect(await screen.findByText(/password is incorrect/)).toBeInTheDocument();
+  fireEvent.click(submit);
+  expect(await screen.findByText("Password changed")).toBeInTheDocument();
+  expect(screen.queryByLabelText("New password")).toBeNull();
+  fireEvent.click(screen.getByText("Back to editor"));
+  expect(mock.mock.calls[3][0]).toBe("/api/v1/password");
+  expect(JSON.parse(String(mock.mock.calls[3][1]?.body))).toEqual({
+    currentPassword: "maple-42",
+    newPassword: "river-stone-77",
+  });
+  expect(screen.getByLabelText("Display name")).toHaveValue("Unsaved name");
+  fireEvent.click(screen.getByText("Save draft"));
+  await waitFor(() => expect(mock).toHaveBeenCalledTimes(5));
+  expect(new Headers(mock.mock.calls[4][1]?.headers).get("X-CSRF-Token")).toBe(
+    "renewed",
+  );
+});
+
+it("asks for sign-in when the session ends while changing the password", async () => {
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(user))
+    .mockResolvedValueOnce(json(draft))
+    .mockResolvedValueOnce(json({ code: "unauthenticated" }, 401));
+  render(<App />);
+  await screen.findByLabelText("Display name");
+  fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+  for (const [label, value] of [
+    ["Current password", "maple-42"],
+    ["New password", "river-stone-77"],
+    ["Repeat new password", "river-stone-77"],
+  ])
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+  expect(await screen.findByText("Sign in to resume")).toBeInTheDocument();
+  expect(screen.queryByLabelText("New password")).toBeNull();
+});
+
 it("keeps the edited public address when saving a draft", async () => {
   const old = { ...draft, publishedSlug: "older-name" };
   vi.spyOn(globalThis, "fetch")

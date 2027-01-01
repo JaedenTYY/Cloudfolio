@@ -16,6 +16,7 @@ import {
   validSlug,
 } from "./lib/portfolio";
 import { Book, Brand } from "./Book";
+import ChangePassword from "./ChangePassword";
 import { Login } from "./Login";
 import Resume from "./Resume";
 import { Icon } from "./Icon";
@@ -152,6 +153,7 @@ export default function Editor({
   const [pending, setPending] = useState<Version>();
   const [preview, setPreview] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [changing, setChanging] = useState(false);
   const [skills, setSkills] = useState("");
   const [reload, setReload] = useState(0);
   const staged = useRef(new Set<string>());
@@ -386,7 +388,7 @@ export default function Editor({
       onSession(null);
     });
   }
-  if (resume || exporting)
+  if (resume || exporting || changing)
     return (
       <>
         {resume && (
@@ -406,6 +408,22 @@ export default function Editor({
                 setResume(false);
                 if (!loaded) setReload((x) => x + 1);
               }}
+            />
+          </main>
+        )}
+        {changing && !resume && (
+          <main className="grid min-h-svh place-items-center bg-paper p-6">
+            <ChangePassword
+              session={session}
+              onChanged={(s) => {
+                onSession(s);
+                setDeadline(localDeadline(s));
+              }}
+              onExpired={() => {
+                setChanging(false);
+                setResume(true);
+              }}
+              onBack={() => setChanging(false)}
             />
           </main>
         )}
@@ -487,6 +505,13 @@ export default function Editor({
                   })}
                 </span>
               )}
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() => setChanging(true)}
+              >
+                Change password
+              </button>
               <button
                 className="secondary"
                 disabled={busy}
