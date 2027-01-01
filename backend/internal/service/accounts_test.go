@@ -101,6 +101,64 @@ func TestLegacyPasswordLogin(t *testing.T) {
 	}
 }
 
+type passwordStore struct {
+	AccountStore
+	account repository.Account
+	session repository.Session
+	saves   int
+}
+
+func (s *passwordStore) Account(context.Context, string) (repository.Account, error) {
+	return s.account, nil
+}
+func (s *passwordStore) ChangePassword(_ context.Context, a repository.Account, _ string, session repository.Session) error {
+	s.account, s.session, s.saves = a, session, s.saves+1
+	return nil
+}
+
+func TestChangePassword(t *testing.T) {
+	a := repository.Account{UserID: "ada", Email: "ada@example.org", Salt: []byte("local test only"), Version: 3}
+	var err error
+	if a.Hash, err = passwordHash(t.Context(), "maple-42", a.Salt); err != nil {
+		t.Fatal(err)
+	}
+	store := &passwordStore{account: a}
+	accounts := Accounts{Store: store}
+	for _, tc := range []struct {
+		current, next string
+		want          error
+	}{
+		{"", "river-stone-77", ErrWrongPassword},
+		{"wrong-password", "river-stone-77", ErrWrongPassword},
+		// A wrong current password must not reveal anything about the new one.
+		{"wrong-password", "short", ErrWrongPassword},
+		{"maple-42", "maple-42", ErrSamePassword},
+		{"maple-42", "short", ErrWeakPassword},
+		{"maple-42", "ADA@example.org", ErrWeakPassword},
+	} {
+		if _, token, err := accounts.ChangePassword(t.Context(), "ada", tc.current, tc.next); err != tc.want || token != "" {
+			t.Errorf("got %v, want %v", err, tc.want)
+		}
+	}
+	if store.saves != 0 {
+		t.Fatal("a rejected change was saved")
+	}
+	user, token, err := accounts.ChangePassword(t.Context(), "ada", "maple-42", "river-stone-77")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if store.saves != 1 || store.account.Version != 4 || store.session.Version != 4 || user.CSRF != store.session.CSRF {
+		t.Fatal("expected one save that raises the session version")
+	}
+	if !validSession(token, store.session, time.Now()) || string(store.account.Salt) == string(a.Salt) {
+		t.Fatal("expected a valid new session and a fresh salt")
+	}
+	hash, err := passwordHash(t.Context(), "river-stone-77", store.account.Salt)
+	if err != nil || string(hash) != string(store.account.Hash) {
+		t.Fatal("stored hash does not match the new password")
+	}
+}
+
 func TestRejectInvalidImage(t *testing.T) {
 	if _, err := (Images{}).Upload(t.Context(), "user", "image/jpeg", []byte("no image")); err != portfolio.ErrMedia {
 		t.Fatal(err)

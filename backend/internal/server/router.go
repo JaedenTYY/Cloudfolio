@@ -80,6 +80,7 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 	auth.GET("/me", accounts.Session)
 	auth.POST("/logout", accounts.Session)
 	auth.POST("/logout-all", accounts.Session)
+	auth.POST("/password", accounts.Password)
 	auth.POST("/images", deps.Images.Serve)
 	auth.GET("/images/:id", deps.Images.Serve)
 	auth.DELETE("/images/:id", deps.Images.Serve)
