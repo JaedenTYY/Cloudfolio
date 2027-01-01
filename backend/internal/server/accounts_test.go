@@ -228,7 +228,7 @@ func TestAccountAndImageLocal(t *testing.T) {
 	call("POST", "login", fmt.Sprintf(`{"email":"%s","password":"river-stone-77"}`, account.Email), 200)
 	cookie, csrf = current, currentCSRF
 	// A change based on an older account version must not overwrite a newer one.
-	late := repository.Account{UserID: me["userId"].(string), Version: 1}
+	late := repository.Account{UserID: me["userId"].(string), Salt: []byte("late"), Hash: []byte("late"), Version: 1}
 	if err := db.ChangePassword(ctx, late, "late", repository.Session{}); err != portfolio.ErrConflict {
 		t.Fatalf("expected a conflict, got %v", err)
 	}
